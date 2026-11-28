@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jodicos Van Billing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool for a bakery supplier's three vans, calm and exact
+   IDEA the printed Jodicos dispatch slip: ruled rows, a rate column, totals at the foot
+   PICTURE the live shop bill (58mm receipt) and the end-of-day balance figure
+   COLOUR white ground, crust brown band, wheat fields, oven red for deficit, deep blue for balanced
+   TYPE Barlow Semi Condensed 700 + Barlow
+   LAYOUT brown band with tabs; form beside receipt on laptop, stacked on phone */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16110d);--ink:light-dark(#1f1a15,#f2ebe3);--mute:light-dark(#6b5f54,#b3a698);--crust:light-dark(#5a3416,#2c1a0c);--wheat:light-dark(#f7e7c4,#2a2017);--line:light-dark(#e4d8c6,#3a2e23);--card:light-dark(#fffaf1,#1e1712);--red:light-dark(#c4301a,#ff7a5e);--blue:light-dark(#1d5fa3,#7db4ef);--gold:#e8b04a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Barlow Semi Condensed",Barlow,sans-serif;letter-spacing:-.01em}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.05;margin:0}
+h2{font-size:24px;line-height:1.1;margin:0 0 12px}
+h3{font-size:18px;margin:0 0 8px}
+.top{background:var(--crust);color:#fbf1e2;padding:14px max(4vw,16px) 0}
+.brand{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px}
+.brand small{color:#e9d3b4;font-size:14px}
+.brand button{margin-left:auto}
+nav{display:flex;gap:4px;overflow-x:auto;margin-top:12px}
+nav a{flex:none;color:#f1dfc5;text-decoration:none;padding:10px 14px;border-radius:8px 8px 0 0;font-weight:600}
+nav a[aria-current]{background:var(--bg);color:var(--ink)}
+main{padding:20px max(4vw,16px) 48px;max-width:1240px;margin:0 auto}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.split{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr);gap:24px;align-items:start}
+@media(max-width:860px){.split{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button{font:600 15px Barlow,sans-serif;min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.go{background:var(--crust);color:#fff;border-color:var(--crust)}
+:root[data-theme=dark] button.go{background:var(--gold);color:#1a120b;border-color:var(--gold)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) button.go{background:var(--gold);color:#1a120b;border-color:var(--gold)}}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+input,select{font:16px Barlow,sans-serif;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%}
+input.q{width:5.2em;text-align:right}
+label{font-size:14px;color:var(--mute);display:grid;gap:4px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th{font-size:13px;color:var(--mute);font-weight:600;text-align:left;padding:8px 6px;border-bottom:2px solid var(--ink)}
+td{padding:6px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tfoot td{font-weight:700;border-bottom:0;border-top:2px solid var(--ink)}
+.bad{color:var(--red);font-weight:700}.ok{color:var(--blue);font-weight:700}.mute{color:var(--mute)}
+.err{color:var(--red);font-weight:600;min-height:1.5em}
+.chip{display:inline-block;font-size:13px;font-weight:600;padding:2px 10px;border-radius:99px;background:var(--wheat)}
+.receipt{background:#fffdf7;color:#1a1a1a;width:100%;max-width:330px;margin:0 auto;padding:18px 16px 22px;font:14px/1.45 "Courier New",monospace;box-shadow:0 1px 0 var(--line),0 8px 20px -12px rgba(0,0,0,.35);border-top:6px dashed var(--line)}
+.receipt .c{text-align:center}.receipt hr{border:0;border-top:1px dashed #999;margin:8px 0}
+.receipt .l{display:flex;justify-content:space-between;gap:8px}.receipt .l span:last-child{white-space:nowrap}
+.receipt b{font-weight:700}
+.big{font:700 clamp(40px,7vw,64px)/1 "Barlow Semi Condensed",sans-serif}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:12px;margin:12px 0 24px}
+.figs div{border-top:3px solid var(--ink);padding-top:6px}
+.figs b{display:block;font:700 28px/1.1 "Barlow Semi Condensed",sans-serif;white-space:nowrap}
+.bars div{display:grid;grid-template-columns:9em minmax(0,1fr) 5.5em;gap:8px;align-items:center;margin:6px 0;font-size:15px}
+.bars i{display:block;height:14px;background:var(--crust);border-radius:2px}
+:root[data-theme=dark] .bars i{background:var(--gold)}
+.bars span:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.hint{font-size:14px;color:var(--mute)}
+.balance{border-radius:12px;padding:18px;background:var(--wheat);margin-bottom:16px}
+details summary{cursor:pointer;min-height:32px}
+@media(max-width:600px){table{font-size:14px}th,td{padding:6px 3px}.hide-s{display:none}.bars div{grid-template-columns:7em minmax(0,1fr) 5em}}
+@media(prefers-reduced-motion:no-preference){.flash{animation:fl .6s ease-out}@keyframes fl{from{background:var(--gold)}}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><h1>Jodicos van billing</h1><small>Prototype · one van · Upper Syari, Gangtok</small></div>
+  <nav id="nav"></nav>
+</header>
+<main id="app"></main>
+<script src="math.js"></script>
+<script>
+{
+const P = JM.P;
+const TABS = [['van','Van'],['shops','Shops & dues'],['setup','Setup'],['dashboard','Dashboard'],['math','Math check']];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rs = p => (p < 0 ? '−' : '') + '₹' + (Math.abs(p) / 100).toLocaleString('en-IN', {maximumFractionDigits: 2});
+const today = new Date().toLocaleDateString('en-CA');
+const yday = new Date(Date.now() - 864e5).toLocaleDateString('en-CA');
+const num = v => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : 0; };
+const int = v => Math.floor(num(v));
+let S, draft = null, view = {van: 'v1', step: 'load', dash: today, receiptFor: null};
+
+function seed() {
+  S = {products: [], shops: [], ledger: [], vans: [{id: 'v1', vehicle: '2022', driver: '', supplier: ''}], trips: [], n: 1};
+}
+function trip(vanId, date = today) {
+  let t = S.trips.find(x => x.vanId === vanId && x.date === date);
+  if (!t) S.trips.push(t = {id: vanId + date, vanId, date, load: {}, bills: [], returned: {}, cashIn: 0, gpayIn: 0, closed: false});
+  return t;
+}
+const loadedQty = (t, pid) => (t.load[pid]?.qty || 0) + (t.load[pid]?.extra || 0);
+const soldQty = (t, pid) => t.bills.reduce((a, b) => a + b.lines.filter(l => l.pid === pid).reduce((x, l) => x + l.qty, 0), 0);
+const left = (t, pid) => loadedQty(t, pid) - soldQty(t, pid);
+const dues = id => JM.duesOf(S.ledger, id);
+const pName = id => S.products.find(p => p.id === id)?.name || id;
+const shop = id => S.shops.find(s => s.id === id);
+const liveShops = () => S.shops.filter(s => !s.deleted);
+const van = id => S.vans.find(v => v.id === id);
+const vanLabel = id => 'Van ' + id.slice(1) + (van(id).vehicle ? ' · ' + van(id).vehicle : '');
+function settleTrip(t) {
+  const load = Object.fromEntries(Object.entries(t.load).map(([pid, l]) => [pid, {qty: l.qty + (l.extra || 0), rate: l.rate}]));
+  return JM.settle({load, returned: t.returned, bills: t.bills, cashIn: t.cashIn, gpayIn: t.gpayIn});
+}
+function saveBill(t, d, date = today) {
+  const sh = shop(d.shopId);
+  const result = JM.bill({lines: d.lines, damaged: d.damaged, discountPct: d.disc || 0, duesBefore: dues(sh.id), cash: d.cash, gpay: d.gpay});
+  const b = {...d, disc: d.disc || 0, no: 'J' + String(S.n++).padStart(5, '0'), date, time: new Date().toTimeString().slice(0, 5), result};
+  t.bills.push(b);
+  S.ledger.push({shopId: sh.id, amount: result.duesChange, kind: 'Bill ' + b.no + ' (' + vanLabel(t.vanId) + ')', date});
+  return b;
+}
+const store = () => { try { localStorage.setItem('jodicos-data-1', JSON.stringify(S)); } catch {} };
+try { S = JSON.parse(localStorage.getItem('jodicos-data-1')); } catch {}
+if (!S || !S.vans) seed();
+
+/* ---------- receipt ---------- */
+function receiptLines(b, t) {
+  const r = b.result, sh = shop(b.shopId), L = [];
+  L.push(['c', 'JODICOS BAKES & CAKES'], ['c', 'Upper Syari, Gangtok'], ['hr'], ['l', 'Bill ' + b.no, b.date + ' ' + (b.time || '')], ['l', vanLabel(t.vanId), 'Driver ' + van(t.vanId).driver], ['b', sh.name, ''], ['hr']);
+  for (const l of b.lines) L.push(['l', pName(l.pid) + ' ' + l.qty + '×' + l.rate / 100, rs(l.qty * l.rate)]);
+  if (b.damaged.length) { L.push(['m', 'Damaged / expired taken back']); for (const l of b.damaged) L.push(['l', pName(l.pid) + ' ' + l.qty + '×' + l.rate / 100, rs(-l.qty * l.rate)]); }
+  L.push(['hr'], ['l', 'Goods', rs(r.gross)]);
+  if (r.damageCredit) L.push(['l', 'Less damage', rs(-r.damageCredit)]);
+  if (r.discount) L.push(['l', 'Discount ' + b.disc + '%', rs(-r.discount)]);
+  L.push(['b', r.total < 0 ? "Today's credit" : "Today's bill", rs(r.total)], ['l', 'Previous dues', rs(r.duesBefore)], ['hr']);
+  if (r.cash) L.push(['l', 'Paid cash', rs(r.cash)]);
+  if (r.gpay) L.push(['l', 'Paid GPay' + (b.upiRef ? ' ' + b.upiRef : ''), rs(r.gpay)]);
+  if (!r.paid) L.push(['l', 'Paid', '₹0']);
+  if (r.duesPaid) L.push(['b', 'Old dues paid today', rs(r.duesPaid)]);
+  L.push(['b', r.advance ? 'Advance held' : 'Balance dues', rs(r.advance || r.duesAfter)], ['hr'], ['c', 'Thank you']);
+  return L;
+}
+const receiptHTML = (b, t) => '<div class="receipt">' + receiptLines(b, t).map(([k, a, z]) =>
+  k === 'hr' ? '<hr>' : k === 'c' ? `<div class="c">${esc(a)}</div>` : k === 'm' ? `<div>${esc(a)}</div>` :
+  `<div class="l">${k === 'b' ? '<b>' : '<span>'}${esc(a)}${k === 'b' ? '</b>' : '</span>'}<span>${k === 'b' ? '<b>' : ''}${esc(z)}${k === 'b' ? '</b>' : ''}</span></div>`).join('') +
+  (b.shot ? `<img src="${esc(b.shot)}" alt="GPay screenshot" style="width:100%;margin-top:8px">` : '') + '</div>';
+const receiptText = (b, t) => receiptLines(b, t).map(([k, a, z]) => k === 'hr' ? '----------------' : z ? a + '  ' + z : a).join('\n');
+
+/* ---------- van ---------- */
+function vanView() {
+  const t = trip(view.van), v = van(view.van), lock = t.closed;
+  const steps = [['load', 'Load'], ['bills', `Bills (${t.bills.length})`], ['close', 'Close day']];
+  let h = `<div class="row" style="justify-content:space-between;margin-bottom:14px"><h2 style="margin:0">${esc(vanLabel(v.id))}</h2>
+  <span class="chip">${today} · driver ${esc(v.driver || '–')} · supplier ${esc(v.supplier || '–')} · ${t.closed ? 'day closed' : 'on route'}</span></div>
+  <div class="seg" style="margin-bottom:18px">${steps.map(([k, n]) => `<button type="button" data-step="${k}" aria-pressed="${view.step === k}">${n}</button>`).join('')}</div>`;
+  if (view.step === 'load') {
+    h += `<h2>Morning load</h2><p class="hint">Rates are copied onto the van when loaded, so a later price change never alters this day.</p><div class="scroll"><table><thead><tr><th>Item</th><th class="n">Rate</th><th class="n">Qty</th><th class="n">Extra</th><th class="n">Amount</th></tr></thead><tbody>` +
+      S.products.map(p => { const l = t.load[p.id] || {}; const rate = l.rate ?? p.rate;
+        return `<tr><td>${esc(p.name)}</td><td class="n">${rate / 100}</td><td class="n"><input class="q" type="number" min="0" step="1" inputmode="numeric" id="ld-${p.id}" data-load="${p.id}" data-k="qty" value="${l.qty || ''}" ${lock || t.bills.length ? 'disabled' : ''}></td><td class="n"><input class="q" type="number" min="0" step="1" inputmode="numeric" id="lx-${p.id}" data-load="${p.id}" data-k="extra" value="${l.extra || ''}" ${lock ? 'disabled' : ''}></td><td class="n" id="la-${p.id}">${rs(loadedQty(t, p.id) * rate)}</td></tr>`; }).join('') +
+      `</tbody><tfoot><tr><td colspan="4">Total load</td><td class="n" id="ltot">${rs(settleTrip(t).loadValue)}</td></tr></tfoot></table></div>${S.products.length ? '' : '<p class="hint">No products yet. Add them in Setup.</p>'}${t.bills.length && !lock ? '<p class="hint">Main quantities lock after the first bill; extra taken can still be added.</p>' : ''}`;
+  }
+  if (view.step === 'bills') {
+    if (!liveShops().length) return h + '<p class="hint">No shops yet. Add them in Shops & dues.</p>';
+    if (!draft || draft.tripId !== t.id || !shop(draft.shopId)) newDraft(t);
+    const items = Object.keys(t.load).filter(pid => loadedQty(t, pid) > 0);
+    h += `<div class="split"><div><h2>New shop bill</h2>${lock ? '<p class="bad">This day is closed.</p>' : ''}
+      <label for="shop">Shop<select id="shop" ${lock ? 'disabled' : ''}>${liveShops().map(s => `<option value="${s.id}" ${s.id === draft.shopId ? 'selected' : ''}>${esc(s.name)} · dues ${rs(dues(s.id))}</option>`).join('')}</select></label>
+      <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Item</th><th class="n">In van</th><th class="n">Sold</th><th class="n">Damaged back</th></tr></thead><tbody>` +
+      items.map(pid => `<tr><td>${esc(pName(pid))} <span class="mute">@${t.load[pid].rate / 100}</span></td><td class="n">${left(t, pid)}</td><td class="n"><input class="q" type="number" min="0" step="1" inputmode="numeric" id="ds-${pid}" data-sold="${pid}" value="${draft.sold[pid] || ''}" ${lock ? 'disabled' : ''}></td><td class="n"><input class="q" type="number" min="0" step="1" inputmode="numeric" id="dd-${pid}" data-dmg="${pid}" value="${draft.dmg[pid] || ''}" ${lock ? 'disabled' : ''}></td></tr>`).join('') +
+      `</tbody></table></div>${items.length ? '' : '<p class="hint">Load the van first.</p>'}
+      <div class="row" style="margin-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr))"><label for="bdisc">Discount %<input id="bdisc" type="number" min="0" max="100" step="0.5" inputmode="decimal" value="${draft.disc || ''}" ${lock ? 'disabled' : ''}></label><label for="cash">Cash ₹<input id="cash" type="number" min="0" step="1" inputmode="decimal" value="${draft.cash || ''}" ${lock ? 'disabled' : ''}></label><label for="gpay">GPay ₹<input id="gpay" type="number" min="0" step="1" inputmode="decimal" value="${draft.gpay || ''}" ${lock ? 'disabled' : ''}></label><label for="upi">UPI ref / payer ID<input id="upi" value="${esc(draft.upiRef)}" ${lock ? 'disabled' : ''}></label><label for="shot">GPay screenshot<input id="shot" type="file" accept="image/*" ${lock ? 'disabled' : ''}></label></div>
+      <p class="err" id="derr"></p><div class="row"><button type="button" class="go" id="save" ${lock ? 'disabled' : ''}>Save bill</button><button type="button" id="full">Cash = today's bill</button></div>
+      <h3 style="margin-top:28px">Today's bills</h3><div class="scroll"><table><thead><tr><th>Bill</th><th>Shop</th><th class="n">Bill</th><th class="n">Paid</th><th class="n hide-s">Dues after</th></tr></thead><tbody>` +
+      (t.bills.slice().reverse().map(b => `<tr><td><button type="button" data-rcpt="${b.no}" style="min-height:36px;padding:4px 10px">${b.no}</button></td><td>${esc(shop(b.shopId).name)}</td><td class="n">${rs(b.result.total)}</td><td class="n">${rs(b.result.paid)}</td><td class="n hide-s">${rs(b.result.duesAfter)}</td></tr>`).join('') || '<tr><td colspan="5" class="mute">No bills yet.</td></tr>') +
+      `</tbody></table></div></div><div style="position:sticky;top:12px"><h2 id="rtitle"></h2><div id="rbox"></div><div class="row" style="justify-content:center;margin-top:10px"><button type="button" id="copy">Copy for WhatsApp</button></div></div></div>`;
+  }
+  if (view.step === 'close') {
+    const st = settleTrip(t);
+    h += `<h2>Close the day</h2><p class="hint">Count what came back in the van. Expected is shown only after you enter the count, so nothing is filled in for the driver.</p><div class="split"><div><div class="scroll"><table><thead><tr><th>Item</th><th class="n">Loaded</th><th class="n">Sold</th><th class="n hide-s">Damaged back</th><th class="n">Unsold back</th><th class="n">Missing</th></tr></thead><tbody>` +
+      st.goods.filter(g => g.loaded || g.sold).map(g => `<tr><td>${esc(pName(g.pid))}</td><td class="n">${g.loaded}</td><td class="n">${g.sold}</td><td class="n hide-s">${g.damagedIn}</td><td class="n"><input class="q" type="number" min="0" step="1" inputmode="numeric" id="rt-${g.pid}" data-ret="${g.pid}" value="${t.returned[g.pid] ?? ''}" ${lock ? 'disabled' : ''}></td><td class="n" id="ms-${g.pid}"></td></tr>`).join('') +
+      `</tbody></table></div><div class="row" style="margin-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr))"><label for="cin">Net cash received ₹<input id="cin" type="number" min="0" step="1" inputmode="decimal" value="${t.cashIn ? t.cashIn / 100 : ''}" ${lock ? 'disabled' : ''}></label><label for="gin">GPay received ₹<input id="gin" type="number" min="0" step="1" inputmode="decimal" value="${t.gpayIn ? t.gpayIn / 100 : ''}" ${lock ? 'disabled' : ''}></label></div>
+      <div class="row" style="margin-top:14px"><button type="button" class="go" id="closeday" ${lock ? 'disabled' : ''}>${lock ? 'Day closed' : 'Close day'}</button></div></div><div id="bal"></div></div>`;
+  }
+  return h;
+}
+function newDraft(t) { draft = {tripId: t.id, shopId: shop(draft?.shopId) && !shop(draft.shopId).deleted ? draft.shopId : liveShops()[0]?.id, sold: {}, dmg: {}, disc: 0, cash: 0, gpay: 0, upiRef: '', shot: ''}; }
+function draftBill(t) {
+  const lines = Object.entries(draft.sold).filter(([, q]) => q > 0).map(([pid, qty]) => ({pid, qty, rate: t.load[pid].rate}));
+  const damaged = Object.entries(draft.dmg).filter(([, q]) => q > 0).map(([pid, qty]) => ({pid, qty, rate: t.load[pid]?.rate ?? S.products.find(p => p.id === pid).rate}));
+  const sh = shop(draft.shopId);
+  return {shopId: sh.id, lines, damaged, cash: P(draft.cash), gpay: P(draft.gpay), upiRef: draft.upiRef, shot: draft.shot, disc: draft.disc, no: 'preview', date: today, time: '',
+          result: JM.bill({lines, damaged, discountPct: draft.disc, duesBefore: dues(sh.id), cash: P(draft.cash), gpay: P(draft.gpay)})};
+}
+function paintReceipt() {
+  const t = trip(view.van), box = document.getElementById('rbox'); if (!box) return;
+  const shown = view.receiptFor && t.bills.find(b => b.no === view.receiptFor);
+  let b; try { b = shown || draftBill(t); } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  document.getElementById('rtitle').textContent = shown ? 'Bill ' + shown.no : 'Live preview';
+  box.innerHTML = receiptHTML(b, t);
+}
+function paintBalance() {
+  const t = trip(view.van), box = document.getElementById('bal'); if (!box) return;
+  const st = settleTrip(t), counted = st.goods.every(g => !g.loaded || t.returned[g.pid] !== undefined);
+  for (const g of st.goods) { const c = document.getElementById('ms-' + g.pid); if (c) c.innerHTML = t.returned[g.pid] === undefined ? '<span class="mute">–</span>' : g.missing ? `<span class="bad">${g.missing}</span>` : '<span class="ok">0</span>'; }
+  const d = st.diff, word = d === 0 ? 'Balanced' : d > 0 ? 'Excess' : 'Deficit';
+  box.innerHTML = `<div class="balance"><div class="mute">Excess / deficit</div><div class="big ${d < 0 ? 'bad' : 'ok'}">${d === 0 ? '₹0' : rs(d)}</div><div><b>${word}</b>${counted ? '' : ' · finish the unsold count'}</div></div>
+  <table><tbody><tr><td>Expected cash</td><td class="n">${rs(st.expectedCash)}</td></tr><tr><td>Cash handed in</td><td class="n">${rs(st.cashIn)} <span class="${st.cashDiff < 0 ? 'bad' : 'mute'}">(${rs(st.cashDiff)})</span></td></tr>
+  <tr><td>Expected GPay</td><td class="n">${rs(st.expectedGpay)}</td></tr><tr><td>GPay received</td><td class="n">${rs(st.gpayIn)} <span class="${st.gpayDiff < 0 ? 'bad' : 'mute'}">(${rs(st.gpayDiff)})</span></td></tr>
+  <tr><td>Goods check</td><td class="n ${st.goodsOk ? 'ok' : 'bad'}">${!counted ? '–' : st.goodsOk ? 'All counted' : 'Missing ' + rs(st.missingValue)}</td></tr>
+  <tr><td>Cross-check (load − unsold − damage − discount − new dues)</td><td class="n ${st.crossCheck === st.expected ? 'ok' : 'bad'}">${rs(st.crossCheck)}</td></tr></tbody></table>
+  <p class="hint">Load ${rs(st.loadValue)} · unsold back ${rs(st.returnValue)} · damage credit ${rs(st.damageCredit)} · discount ${rs(st.discount)} · added to dues ${rs(st.duesChange)}</p>`;
+}
+
+/* ---------- shops ---------- */
+function shopsView() {
+  const total = liveShops().reduce((a, s) => a + dues(s.id), 0);
+  return `<h2>Shops & dues</h2><p class="hint">Discount is set on each bill, not on the shop. Every van will see the same shop list and the same dues. Dues are a ledger: opening amount, each bill, and admin adjustments. Total owed by shops: <b>${rs(total)}</b>.</p>
+  <div class="scroll"><table><thead><tr><th>Shop</th><th class="n">Dues</th><th>Adjust dues (admin)</th></tr></thead><tbody>` +
+  liveShops().map(s => `<tr><td><b>${esc(s.name)}</b><br><span class="mute">${esc(s.area)}</span><details><summary class="hint">History</summary>${S.ledger.filter(e => e.shopId === s.id).map(e => `<div class="hint">${esc(e.date)} · ${esc(e.kind)} · ${rs(e.amount)}</div>`).join('')}</details></td>
+  <td class="n"><b>${rs(dues(s.id))}</b></td>
+  <td><div class="row" style="flex-wrap:nowrap"><input class="q" type="number" min="0" step="1" id="adj-${s.id}" placeholder="₹" aria-label="Amount for ${esc(s.name)}"><button type="button" data-adj="${s.id}" data-sign="1">Add</button><button type="button" data-adj="${s.id}" data-sign="-1">Remove</button><button type="button" data-del="${s.id}">Delete shop</button></div><p class="err" id="delerr-${s.id}"></p></td></tr>`).join('') +
+  `</tbody></table></div><h3 style="margin-top:24px">Add a shop</h3><div class="row" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr))"><label for="ns-name">Name<input id="ns-name"></label><label for="ns-area">Area<input id="ns-area"></label><label for="ns-dues">Opening dues ₹<input id="ns-dues" type="number" min="0" step="1"></label></div><p class="err" id="nserr"></p><button type="button" class="go" id="addshop">Add shop</button>`;
+}
+function setupView() {
+  const v = van('v1');
+  return `<h2>Van</h2><div class="row" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">${[['vehicle','Vehicle no'],['driver','Driver'],['supplier','Supplier']].map(([k, n]) => `<label for="van-${k}">${n}<input id="van-${k}" data-vank="${k}" value="${esc(v[k])}"></label>`).join('')}</div>
+  <h2 style="margin-top:28px">Products & rates</h2><p class="hint">Changing a rate affects only loads made after the change.</p><div class="scroll"><table><thead><tr><th>Item</th><th class="n">Rate ₹</th></tr></thead><tbody>` +
+  (S.products.map(p => `<tr><td>${esc(p.name)}</td><td class="n"><input class="q" type="number" min="0" step="0.5" id="rate-${p.id}" data-rate="${p.id}" value="${p.rate / 100}"></td></tr>`).join('') || '<tr><td colspan="2" class="mute">No products yet.</td></tr>') +
+  `</tbody></table></div><div class="row" style="margin-top:12px;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;align-items:end"><label for="np-name">New item<input id="np-name"></label><label for="np-rate">Rate ₹<input id="np-rate" type="number" min="0" step="0.5"></label><button type="button" class="go" id="addprod">Add</button></div><p class="err" id="nperr"></p>
+  <h2 style="margin-top:28px">Backup</h2><p class="hint">All data is saved only in this browser on this device. Clearing browser data deletes it. Download a backup every day.</p>
+  <div class="row"><button type="button" id="backup">Download backup</button><label for="restore" style="display:inline-grid">Restore from backup<input id="restore" type="file" accept="application/json"></label><button type="button" id="wipe">Delete all data</button></div><p class="err" id="bkerr"></p>`;
+}
+
+/* ---------- dashboard ---------- */
+function dashView() {
+  const dates = [...new Set(S.trips.map(t => t.date))].sort().reverse();
+  const trips = S.trips.filter(t => t.date === view.dash);
+  const rows = trips.map(t => ({t, st: settleTrip(t)}));
+  const tot = k => rows.reduce((a, r) => a + r.st[k], 0);
+  const sold = tot('soldBilled'), collected = tot('expected'), deficit = rows.filter(r => r.t.closed).reduce((a, r) => a + Math.min(0, r.st.diff), 0);
+  const byItem = {}, byShop = {};
+  for (const {t} of rows) for (const b of t.bills) { for (const l of b.damaged) { byItem[l.pid] = (byItem[l.pid] || 0) + l.qty; byShop[b.shopId] = (byShop[b.shopId] || 0) + l.qty * l.rate; } }
+  const ret = {}; for (const {t} of rows) for (const [pid, q] of Object.entries(t.returned)) ret[pid] = (ret[pid] || 0) + q;
+  const bars = (obj, f, lab) => { const e = Object.entries(obj).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 6), m = Math.max(1, ...e.map(x => x[1]));
+    return e.map(([k, v]) => `<div><span>${esc(lab(k))}</span><i style="width:${v / m * 100}%"></i><span>${f(v)}</span></div>`).join('') || '<p class="mute">Nothing recorded.</p>'; };
+  const duesList = Object.fromEntries(liveShops().map(s => [s.id, dues(s.id)]));
+  return `<div class="row" style="justify-content:space-between"><h2 style="margin:0">${!rows.length ? 'No van day recorded' : !rows.some(r => r.t.closed) ? 'Van still on route' : deficit ? rs(-deficit) + ' short' : 'Cash and GPay balance'} on ${view.dash}</h2>
+  <label for="dday" style="min-width:12em">Day<select id="dday">${dates.map(d => `<option ${d === view.dash ? 'selected' : ''}>${d}</option>`).join('')}</select></label></div>
+  <div class="figs"><div><span class="mute">Sold</span><b>${rs(sold)}</b></div><div><span class="mute">Collected (cash + GPay)</span><b>${rs(collected)}</b></div><div><span class="mute">Damage credit given</span><b>${rs(tot('damageCredit'))}</b></div><div><span class="mute">Unsold back</span><b>${rs(tot('returnValue'))}</b></div><div><span class="mute">All shop dues now</span><b>${rs(Object.values(duesList).reduce((a, b) => a + b, 0))}</b></div></div>
+  <div class="scroll"><table><thead><tr><th>Van</th><th class="n">Load</th><th class="n">Sold</th><th class="n">Unsold</th><th class="n">Damage</th><th class="n">Discount</th><th class="n">Cash</th><th class="n">GPay</th><th class="n">Excess / deficit</th></tr></thead><tbody>` +
+  rows.map(({t, st}) => `<tr><td>${esc(vanLabel(t.vanId))}<br><span class="mute">${t.bills.length} bills</span></td><td class="n">${rs(st.loadValue)}</td><td class="n">${rs(st.soldBilled)}</td><td class="n">${rs(st.returnValue)}</td><td class="n">${rs(st.damageCredit)}</td><td class="n">${rs(st.discount)}</td><td class="n">${rs(st.expectedCash)}</td><td class="n">${rs(st.expectedGpay)}</td><td class="n">${t.closed ? `<span class="${st.diff < 0 ? 'bad' : 'ok'}">${st.diff ? rs(st.diff) : 'Balanced'}</span>` : '<span class="chip">On route</span>'}</td></tr>`).join('') +
+  `</tbody></table></div><div class="split" style="margin-top:28px;grid-template-columns:repeat(auto-fit,minmax(min(100%,26em),1fr))"><div class="bars"><h3>Damaged / expired taken back, by item</h3>${bars(byItem, v => v + ' pcs', pName)}</div><div class="bars"><h3>Damage credit by shop</h3>${bars(byShop, rs, k => shop(k).name)}</div><div class="bars"><h3>Unsold back to bakery</h3>${bars(ret, v => v + ' pcs', pName)}</div><div class="bars"><h3>Highest shop dues</h3>${bars(duesList, rs, k => shop(k).name)}</div></div>`;
+}
+
+/* ---------- math check ---------- */
+function mathView() {
+  const res = JM.runTests(), passed = res.filter(r => r.pass).length;
+  const live = S.trips.filter(t => t.closed).map(t => { const st = settleTrip(t); return {t, ok: st.goodsOk && st.crossCheck === st.expected}; });
+  const ledgerOk = S.shops.every(s => dues(s.id) === S.ledger.filter(e => e.shopId === s.id).reduce((a, e) => a + e.amount, 0));
+  const billOk = S.trips.every(t => t.bills.every(b => b.result.duesAfter === b.result.duesBefore + b.result.total - b.result.paid));
+  return `<h2>${passed === res.length ? 'All ' + res.length + ' math checks pass' : (res.length - passed) + ' math checks fail'}</h2><p class="hint">These run in your browser every time this tab opens, against the same code that makes the bills.</p>
+  <div class="scroll"><table><thead><tr><th>Check</th><th>Result</th></tr></thead><tbody>${res.map(r => `<tr><td>${esc(r.name)}${r.detail ? `<br><span class="hint">${esc(r.detail)}</span>` : ''}</td><td class="${r.pass ? 'ok' : 'bad'}">${r.pass ? 'Pass' : 'Fail'}</td></tr>`).join('')}</tbody></table></div>
+  <h3 style="margin-top:24px">Checks on the data in this demo</h3><table><tbody>${live.map(({t, ok}) => `<tr><td>${esc(vanLabel(t.vanId))} · ${t.date}: goods balance and both money routes agree</td><td class="${ok ? 'ok' : 'bad'}">${ok ? 'Pass' : 'Fail'}</td></tr>`).join('')}
+  <tr><td>Every bill: dues after = dues before + bill − paid</td><td class="${billOk ? 'ok' : 'bad'}">${billOk ? 'Pass' : 'Fail'}</td></tr><tr><td>Every shop's dues equal the sum of its ledger</td><td class="${ledgerOk ? 'ok' : 'bad'}">${ledgerOk ? 'Pass' : 'Fail'}</td></tr></tbody></table>
+  <h3 style="margin-top:24px">The formulas</h3><pre style="white-space:pre-wrap;font-size:14px">Shop bill
+  goods        = Σ sold qty × rate
+  damage       = Σ damaged qty × rate        (handed back by the shop)
+  discount     = (goods − damage) × bill %   (typed on the bill, rounded to ₹1 once)
+  today's bill = goods − damage − discount
+  paid         = cash + GPay                 (either can be 0)
+  dues after   = dues before + today's bill − paid
+  old dues paid today = paid − today's bill, if more than 0
+
+Van, end of day
+  per item: loaded + extra = sold + unsold back   (else: missing)
+  expected = Σ cash on bills + Σ GPay on bills
+  excess / deficit = (cash handed in + GPay received) − expected
+  cross-check: load − unsold − damage − discount − new dues = expected</pre>`;
+}
+
+/* ---------- wiring ---------- */
+const app = document.getElementById('app');
+function render() {
+  const tab = (location.hash.slice(1) || 'van');
+  document.getElementById('nav').innerHTML = TABS.map(([k, n]) => `<a href="#${k}" ${k === tab ? 'aria-current="page"' : ''}>${n}</a>`).join('');
+  app.innerHTML = {van: vanView, shops: shopsView, setup: setupView, dashboard: dashView, math: mathView}[tab]?.() ?? vanView();
+  paintReceipt(); paintBalance(); store();
+}
+window.addEventListener('hashchange', render);
+app.addEventListener('input', e => {
+  const el = e.target, t = trip(view.van), d = el.dataset;
+  if (d.load) { const p = S.products.find(x => x.id === d.load); const l = t.load[d.load] ||= {qty: 0, extra: 0, rate: p.rate}; l[d.k] = int(el.value);
+    const c = document.getElementById('la-' + d.load); if (c) c.textContent = rs(loadedQty(t, d.load) * l.rate); document.getElementById('ltot').textContent = rs(settleTrip(t).loadValue); store(); return; }
+  if (d.sold || d.dmg) { draft[d.sold ? 'sold' : 'dmg'][d.sold || d.dmg] = int(el.value); view.receiptFor = null; paintReceipt(); return; }
+  if (el.id === 'cash' || el.id === 'gpay') { draft[el.id] = num(el.value); view.receiptFor = null; paintReceipt(); return; }
+  if (el.id === 'bdisc') { draft.disc = Math.min(100, num(el.value)); view.receiptFor = null; paintReceipt(); return; }
+  if (el.id === 'upi') { draft.upiRef = el.value.slice(0, 40); paintReceipt(); return; }
+  if (d.ret) { t.returned[d.ret] = int(el.value); if (el.value === '') delete t.returned[d.ret]; paintBalance(); store(); return; }
+  if (el.id === 'cin' || el.id === 'gin') { t[el.id === 'cin' ? 'cashIn' : 'gpayIn'] = P(num(el.value)); paintBalance(); store(); return; }
+  if (d.vank) { van('v1')[d.vank] = el.value.slice(0, 40); store(); return; }
+  if (d.rate) { S.products.find(p => p.id === d.rate).rate = P(num(el.value)); store(); }
+});
+app.addEventListener('change', e => {
+  if (e.target.id === 'shop') { draft.shopId = e.target.value; view.receiptFor = null; paintReceipt(); }
+  if (e.target.id === 'dday') { view.dash = e.target.value; render(); }
+  if (e.target.id === 'restore' && e.target.files[0]) { const r = new FileReader(); r.onload = () => { try { const x = JSON.parse(r.result); if (!x.vans || !x.ledger || !x.trips) throw 0; S = x; draft = null; render(); } catch { document.getElementById('bkerr').textContent = 'That file is not a Jodicos backup.'; } }; r.readAsText(e.target.files[0]); }
+  if (e.target.id === 'shot' && e.target.files[0]) { const r = new FileReader(); r.onload = () => { draft.shot = r.result; paintReceipt(); }; r.readAsDataURL(e.target.files[0]); }
+});
+app.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const t = trip(view.van), d = b.dataset;
+  if (d.van) { view.van = d.van; draft = null; view.receiptFor = null; render(); }
+  else if (d.step) { view.step = d.step; render(); }
+  else if (d.rcpt) { view.receiptFor = d.rcpt; paintReceipt(); }
+  else if (b.id === 'full') { const r = draftBill(t).result; draft.cash = Math.max(0, r.total) / 100; draft.gpay = 0; render(); }
+  else if (b.id === 'save') {
+    const err = document.getElementById('derr');
+    const over = Object.entries(draft.sold).find(([pid, q]) => q > left(t, pid));
+    if (over) { err.textContent = `Only ${left(t, over[0])} ${pName(over[0])} left in the van.`; return; }
+    const db = draftBill(t);
+    if (!db.lines.length && !db.damaged.length && !db.result.paid) { err.textContent = 'Enter something sold, taken back or paid.'; return; }
+    if (db.result.advance && !confirmAdvance) { confirmAdvance = true; err.textContent = `This leaves ${rs(db.result.advance)} as advance. Press Save again to keep it.`; return; }
+    confirmAdvance = false; const saved = saveBill(t, db); view.receiptFor = saved.no; newDraft(t); render();
+    document.getElementById('rbox')?.classList.add('flash');
+  }
+  else if (b.id === 'copy') { const shown = t.bills.find(x => x.no === view.receiptFor) || draftBill(t); if (!navigator.clipboard) { b.textContent = 'Copy blocked here'; return; } navigator.clipboard.writeText(receiptText(shown, t)).then(() => b.textContent = 'Copied', () => b.textContent = 'Copy blocked here'); }
+  else if (b.id === 'closeday') { const st = settleTrip(t); if (!st.goods.every(g => !g.loaded || t.returned[g.pid] !== undefined)) { alertIn('Enter the unsold count for every item first.'); return; } t.closed = true; render(); }
+  else if (d.del) { const sh = shop(d.del), owed = dues(sh.id), msg = document.getElementById('delerr-' + sh.id);
+    if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Press again to delete'; msg.textContent = owed ? `${sh.name} still has ${rs(owed)} dues. Deleting hides the shop; its old bills stay in the records.` : `Delete ${sh.name}? Old bills stay in the records.`; return; }
+    if (S.trips.some(t => t.bills.some(x => x.shopId === sh.id))) sh.deleted = true;   // keep history for old bills
+    else { S.shops = S.shops.filter(x => x.id !== sh.id); S.ledger = S.ledger.filter(e => e.shopId !== sh.id); }
+    if (draft?.shopId === sh.id) draft = null; render(); }
+  else if (d.adj) { const inp = document.getElementById('adj-' + d.adj), amt = P(num(inp.value)); if (!amt) return; S.ledger.push({shopId: d.adj, amount: amt * Number(d.sign), kind: d.sign === '1' ? 'Admin added' : 'Admin removed', date: today}); render(); }
+  else if (b.id === 'addprod') { const name = document.getElementById('np-name').value.trim(), rate = num(document.getElementById('np-rate').value);
+    if (!name || !rate) { document.getElementById('nperr').textContent = 'Item name and rate are needed.'; return; }
+    if (S.products.some(p => p.name.toLowerCase() === name.toLowerCase())) { document.getElementById('nperr').textContent = 'That item already exists.'; return; }
+    S.products.push({id: 'p' + Date.now(), name, rate: P(rate)}); render(); }
+  else if (b.id === 'backup') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], {type: 'application/json'})); a.download = 'jodicos-backup-' + today + '.json'; a.click(); }
+  else if (b.id === 'wipe') { if (b.dataset.armed) { seed(); draft = null; view.receiptFor = null; render(); } else { b.dataset.armed = 1; b.textContent = 'Press again to delete everything'; b.classList.add('bad'); } }
+  else if (b.id === 'addshop') { const name = document.getElementById('ns-name').value.trim(); if (!name) { document.getElementById('nserr').textContent = 'Shop name is needed.'; return; }
+    const id = 's' + Date.now(); S.shops.push({id, name, area: document.getElementById('ns-area').value.trim()}); S.ledger.push({shopId: id, amount: P(num(document.getElementById('ns-dues').value)), kind: 'Opening dues', date: today}); render(); }
+});
+let confirmAdvance = false;
+const alertIn = m => { const x = document.createElement('p'); x.className = 'err'; x.textContent = m; document.getElementById('closeday').after(x); };
+render();
+}
+</script>
+</body>
+</html>
