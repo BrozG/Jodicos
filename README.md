@@ -1,13 +1,15 @@
 # Jodicos van billing (prototype)
 
 Billing and end-of-day settlement for Jodicos Bakery's delivery van, Upper Syari, Gangtok.
-One van for now. Starts empty: add the van details and products in **Setup**, shops in **Shops & dues**.
+One van for now, made for phones. Starts empty: add products in **Setup** and shops in **Shops**.
+
+The day is three steps on the **Today** screen: **Load van** → **Make a bill** at each shop (pick shop, tap + for goods, damaged taken back, discount, cash/GPay) → **Close day** (count unsold goods and money). **Report** shows each day; **Setup** has products, backup and the math checks.
 
 ## Files
 
 - `index.html` – the app (open it in a browser or host it)
 - `math.js` – all money math, in whole paise, plus its tests
-- `test.js` – run `node test.js` to check the math (same checks as the **Math check** tab)
+- `test.js` – run `node test.js` to check the math (same checks as **Setup → Run math checks**)
 
 ## Math
 
@@ -36,4 +38,4 @@ Static files, no build. Upload the folder to Netlify, Cloudflare Pages or GitHub
 ## Data warning
 
 Data is stored only in the browser of the device using it. Clearing browser data or changing phones deletes it,
-and other devices do not see it. Use **Setup → Download backup** daily. A shared database (Supabase) is the next step.
+and other devices do not see it. Use **Setup → Save backup** every evening. A shared database (Supabase) is the next step.
