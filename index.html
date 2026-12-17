@@ -119,7 +119,8 @@ function trip(date = today) {
 }
 const loadedQty = (t, pid) => (t.load[pid]?.qty || 0) + (t.load[pid]?.extra || 0);
 const soldQty = (t, pid) => t.bills.reduce((a, b) => a + b.lines.filter(l => l.pid === pid).reduce((x, l) => x + l.qty, 0), 0);
-const left = (t, pid) => loadedQty(t, pid) - soldQty(t, pid);
+const exQty = (t, pid) => t.bills.filter(b => b.exchange).reduce((a, b) => a + b.damaged.filter(l => l.pid === pid).reduce((x, l) => x + l.qty, 0), 0);
+const left = (t, pid) => loadedQty(t, pid) - soldQty(t, pid) - exQty(t, pid);   // fresh pieces still in the van
 const dues = id => JM.duesOf(S.ledger, id);
 const prod = id => S.products.find(p => p.id === id);
 const liveProducts = () => S.products.filter(p => !p.deleted);
@@ -136,7 +137,7 @@ function settleTrip(t) {
 }
 function saveBill(t, d) {
   const result = JM.bill({lines: d.lines, damaged: d.damaged, discountPct: d.disc || 0, duesBefore: dues(d.shopId), cash: d.cash, gpay: d.gpay});
-  const b = {shopId: d.shopId, lines: d.lines, damaged: d.damaged, disc: d.disc || 0, cash: d.cash, gpay: d.gpay, upiRef: d.upiRef, shot: d.shot,
+  const b = {shopId: d.shopId, lines: d.lines, damaged: d.damaged, exchange: true, disc: d.disc || 0, cash: d.cash, gpay: d.gpay, upiRef: d.upiRef, shot: d.shot,
              no: 'J' + String(S.n++).padStart(5, '0'), date: t.date, time: new Date().toTimeString().slice(0, 5), result};
   t.bills.push(b);
   S.ledger.push({shopId: d.shopId, amount: result.duesChange, kind: 'Bill ' + b.no, date: t.date});
@@ -154,7 +155,7 @@ function receiptLines(b) {
   const r = b.result, L = [];
   L.push(['c', 'JODICOS BAKES & CAKES'], ['c', 'Upper Syari, Gangtok'], ['hr'], ['l', 'Bill ' + b.no, nice(b.date) + ' ' + (b.time || '')], ['l', vanLabel(), van().driver ? 'Driver ' + van().driver : ''], ['b', shop(b.shopId)?.name || 'Shop', ''], ['hr']);
   for (const l of b.lines) L.push(['l', pName(l.pid) + ' ' + l.qty + ' x ' + l.rate / 100, rs(l.qty * l.rate)]);
-  if (b.damaged.length) { L.push(['m', 'Damaged / expired taken back']); for (const l of b.damaged) L.push(['l', pName(l.pid) + ' ' + l.qty + ' x ' + l.rate / 100, rs(-l.qty * l.rate)]); }
+  if (b.damaged.length) { L.push(['m', b.exchange ? 'Damaged / expired exchanged' : 'Damaged / expired taken back']); for (const l of b.damaged) L.push(['l', pName(l.pid) + ' ' + l.qty + ' pcs', b.exchange ? 'no charge' : rs(-l.qty * l.rate)]); }
   L.push(['hr'], ['l', 'Goods', rs(r.gross)]);
   if (r.damageCredit) L.push(['l', 'Less damaged', rs(-r.damageCredit)]);
   if (r.discount) L.push(['l', 'Discount ' + b.disc + '%', rs(-r.discount)]);
@@ -217,9 +218,10 @@ function billScreen() {
   if (draft.step === 2) {
     const ids = loadedIds(t);
     const dmgCount = Object.values(draft.dmg).reduce((a, b) => a + b, 0);
-    return head + `<h2>What did they buy?</h2>` + (ids.length ? '<div class="list">' + ids.map(pid => { const max = left(t, pid) + 0; return `<div class="row"><span class="grow"><b>${esc(pName(pid))}</b><span class="mute">₹${rateFor(t, pid) / 100} · ${max - (draft.sold[pid] || 0)} left</span></span>${stepper('sold:' + pid, draft.sold[pid], max)}</div>`; }).join('') + '</div>' : '<p class="mute">Nothing is loaded. Add goods in <a href="#load">Load van</a>.</p>') +
-      `<button type="button" class="wide" id="dmgtoggle" style="margin-top:16px">${draft.dmgOpen ? 'Hide' : 'Add'} damaged / expired taken back${dmgCount ? ' (' + dmgCount + ')' : ''}</button>` +
-      (draft.dmgOpen ? '<div class="list" style="margin-top:8px">' + liveProducts().map(p => `<div class="row"><span class="grow"><b>${esc(p.name)}</b><span class="mute">₹${rateFor(t, p.id) / 100}</span></span>${stepper('dmg:' + p.id, draft.dmg[p.id])}</div>`).join('') + '</div>' : '') +
+    const free = pid => left(t, pid) - (draft.sold[pid] || 0) - (draft.dmg[pid] || 0);
+    return head + `<h2>What did they buy?</h2>` + (ids.length ? '<div class="list">' + ids.map(pid => `<div class="row"><span class="grow"><b>${esc(pName(pid))}</b><span class="mute">₹${rateFor(t, pid) / 100} · ${free(pid)} left in van</span></span>${stepper('sold:' + pid, draft.sold[pid], left(t, pid) - (draft.dmg[pid] || 0))}</div>`).join('') + '</div>' : '<p class="mute">Nothing is loaded. Add goods in <a href="#load">Load van</a>.</p>') +
+      `<button type="button" class="wide" id="dmgtoggle" style="margin-top:16px">${draft.dmgOpen ? 'Hide' : 'Add'} damaged / expired exchange${dmgCount ? ' (' + dmgCount + ')' : ''}</button>` +
+      (draft.dmgOpen ? '<p class="hint" style="margin-top:10px">Take the damaged pieces and give the same number of fresh pieces from the van. No money is taken off the bill.</p><div class="list">' + ids.map(pid => `<div class="row"><span class="grow"><b>${esc(pName(pid))}</b><span class="mute">${free(pid)} left in van</span></span>${stepper('dmg:' + pid, draft.dmg[pid], left(t, pid) - (draft.sold[pid] || 0))}</div>`).join('') + '</div>' : '') +
       `<h2>Discount</h2><div class="chips">${[0, 2, 3, 5].map(d => `<button type="button" data-disc="${d}" aria-pressed="${draft.disc === d}">${d ? d + '%' : 'None'}</button>`).join('')}<input id="disc" inputmode="decimal" style="width:110px" placeholder="Other %" value="${[0, 2, 3, 5].includes(draft.disc) ? '' : draft.disc}" aria-label="Other discount percent"></div>`;
   }
   const r = draftBill().result;
@@ -229,7 +231,8 @@ function billScreen() {
     <div id="gpaybox" ${draft.gpay ? '' : 'hidden'}><label for="upi">GPay name or UPI ID<input id="upi" value="${esc(draft.upiRef)}" autocomplete="off"></label><label for="shot">Photo of GPay screen (optional)<input id="shot" type="file" accept="image/*" capture="environment"></label>${draft.shot ? '<p class="ok">Photo added</p>' : ''}</div><p class="err" id="berr"></p>`;
 }
 function sumHTML(r) {
-  return `<div><span>Goods</span><span>${rs(r.gross)}</span></div>${r.damageCredit ? `<div><span>Less damaged</span><span>${rs(-r.damageCredit)}</span></div>` : ''}${r.discount ? `<div><span>Discount ${draft.disc}%</span><span>${rs(-r.discount)}</span></div>` : ''}
+  const ex = Object.values(draft.dmg).reduce((a, b) => a + b, 0);
+  return `<div><span>Goods</span><span>${rs(r.gross)}</span></div>${ex ? `<div><span>Damaged exchanged (${ex} pcs)</span><span>no charge</span></div>` : ''}${r.discount ? `<div><span>Discount ${draft.disc}%</span><span>${rs(-r.discount)}</span></div>` : ''}
   <div class="key"><span>Today's bill</span><span>${rs(r.total)}</span></div><div><span>Old dues</span><span>${rs(r.duesBefore)}</span></div><div><span>Paid now</span><span>${rs(r.paid)}</span></div>
   ${r.duesPaid ? `<div><span>Old dues paid today</span><span>${rs(r.duesPaid)}</span></div>` : ''}<div class="key"><span>${r.advance ? 'Advance' : 'Dues after this'}</span><span class="${r.duesAfter > 0 ? 'bad' : ''}">${rs(r.advance || r.duesAfter)}</span></div>`;
 }
@@ -243,7 +246,7 @@ function closeScreen() {
   const t = trip(), st = settleTrip(t), ids = st.goods.filter(g => g.loaded || g.sold);
   if (!ids.length && !t.closed) return '<p class="empty">Nothing was loaded today.</p>';
   return `<h2>Count unsold goods in the van</h2><p class="hint">Type the real count. Type 0 if none are left.</p><div class="list">` +
-    ids.map(g => `<div class="row"><span class="grow"><b>${esc(pName(g.pid))}</b><span class="mute">loaded ${g.loaded} · sold ${g.sold}${g.damagedIn ? ' · damaged back ' + g.damagedIn : ''}</span><span id="ms-${g.pid}"></span></span><input class="sv" style="width:84px;border:2px solid var(--line);border-radius:12px" inputmode="numeric" data-ret="${g.pid}" id="rt-${g.pid}" value="${t.returned[g.pid] ?? ''}" aria-label="Unsold ${esc(pName(g.pid))}" ${t.closed ? 'disabled' : ''}></div>`).join('') +
+    ids.map(g => `<div class="row"><span class="grow"><b>${esc(pName(g.pid))}</b><span class="mute">loaded ${g.loaded} · sold ${g.sold}${g.exchanged ? ' · exchanged ' + g.exchanged : ''}${g.damagedIn - g.exchanged ? ' · damaged taken back ' + (g.damagedIn - g.exchanged) : ''}</span><span id="ms-${g.pid}"></span></span><input class="sv" style="width:84px;border:2px solid var(--line);border-radius:12px" inputmode="numeric" data-ret="${g.pid}" id="rt-${g.pid}" value="${t.returned[g.pid] ?? ''}" aria-label="Unsold ${esc(pName(g.pid))}" ${t.closed ? 'disabled' : ''}></div>`).join('') +
     `</div><h2>Money received today</h2><div class="two"><label for="cin">Cash ₹<input id="cin" inputmode="decimal" value="${t.cashIn ? t.cashIn / 100 : ''}" placeholder="0" ${t.closed ? 'disabled' : ''}></label><label for="gin">GPay ₹<input id="gin" inputmode="decimal" value="${t.gpayIn ? t.gpayIn / 100 : ''}" placeholder="0" ${t.closed ? 'disabled' : ''}></label></div><div id="bal"></div>`;
 }
 function balHTML() {
@@ -253,7 +256,7 @@ function balHTML() {
   return `<div class="result"><span class="mute">${d === 0 ? 'Money matches' : d < 0 ? 'Money short' : 'Extra money'}</span><div class="big ${d < 0 ? 'bad' : d > 0 ? 'ok' : ''}">${d === 0 ? '₹0' : rs(Math.abs(d))}</div>
   ${counted ? (st.goodsOk ? '<p class="ok">All goods counted correctly</p>' : `<p class="bad">Goods missing worth ${rs(st.missingValue)}</p>`) : '<p class="mute">Enter the unsold count for every item</p>'}</div>
   <div class="sum"><div><span>Cash expected</span><span>${rs(st.expectedCash)}</span></div><div><span>Cash received</span><span class="${st.cashDiff < 0 ? 'bad' : ''}">${rs(st.cashIn)}</span></div><div><span>GPay expected</span><span>${rs(st.expectedGpay)}</span></div><div><span>GPay received</span><span class="${st.gpayDiff < 0 ? 'bad' : ''}">${rs(st.gpayIn)}</span></div></div>
-  <details><summary>How this is worked out</summary><div class="sum"><div><span>Loaded</span><span>${rs(st.loadValue)}</span></div><div><span>Unsold back</span><span>${rs(-st.returnValue)}</span></div><div><span>Damaged taken back</span><span>${rs(-st.damageCredit)}</span></div><div><span>Discounts</span><span>${rs(-st.discount)}</span></div><div><span>Added to shop dues</span><span>${rs(-st.duesChange)}</span></div><div class="key"><span>Should be collected</span><span class="${st.crossCheck === st.expected ? '' : 'bad'}">${rs(st.crossCheck)}</span></div></div></details>`;
+  <details><summary>How this is worked out</summary><div class="sum"><div><span>Loaded</span><span>${rs(st.loadValue)}</span></div><div><span>Unsold back</span><span>${rs(-st.returnValue)}</span></div><div><span>Fresh goods given for damaged</span><span>${rs(-st.exchangeValue - st.damageCredit)}</span></div><div><span>Discounts</span><span>${rs(-st.discount)}</span></div><div><span>Added to shop dues</span><span>${rs(-st.duesChange)}</span></div><div class="key"><span>Should be collected</span><span class="${st.crossCheck === st.expected ? '' : 'bad'}">${rs(st.crossCheck)}</span></div></div></details>`;
 }
 const closeBar = () => { const t = trip(); if (t.closed || !loadedIds(t).length) return ''; const st = settleTrip(t); return bar('Should be collected', rs(st.expected), `<button type="button" class="main" id="closeday">${ui.armed === 'close' ? 'Tap again to close' : 'Close day'}</button>`); };
 
@@ -281,11 +284,11 @@ function reportScreen() {
   if (!t || (!t.bills.length && !loadedIds(t).length)) return h + '<p class="empty mute">Nothing recorded for this day yet.</p>';
   const st = settleTrip(t);
   h += `<div class="result"><span class="mute">${t.closed ? (st.diff === 0 ? 'Money matched' : st.diff < 0 ? 'Money short' : 'Extra money') : 'Van still on route'}</span><div class="big ${t.closed && st.diff < 0 ? 'bad' : ''}">${t.closed ? rs(Math.abs(st.diff)) : rs(st.expected)}</div>${t.closed ? '' : '<p class="mute">collected so far</p>'}</div>
-  <div class="sum"><div><span>Loaded</span><span>${rs(st.loadValue)}</span></div><div><span>Sold (${t.bills.length} bills)</span><span>${rs(st.soldBilled)}</span></div><div><span>Damaged taken back</span><span>${rs(st.damageCredit)}</span></div><div><span>Unsold back</span><span>${rs(st.returnValue)}</span></div><div><span>Discounts</span><span>${rs(st.discount)}</span></div><div><span>Cash collected</span><span>${rs(st.expectedCash)}</span></div><div><span>GPay collected</span><span>${rs(st.expectedGpay)}</span></div><div><span>${st.duesChange < 0 ? 'Old dues collected (net)' : 'Added to shop dues'}</span><span>${rs(Math.abs(st.duesChange))}</span></div></div>`;
+  <div class="sum"><div><span>Loaded</span><span>${rs(st.loadValue)}</span></div><div><span>Sold (${t.bills.length} bills)</span><span>${rs(st.soldBilled)}</span></div><div><span>Damaged exchanged (worth ${rs(st.exchangeValue + st.damageCredit)}, no money)</span><span>${st.goods.reduce((a, g) => a + g.damagedIn, 0)} pcs</span></div><div><span>Unsold back</span><span>${rs(st.returnValue)}</span></div><div><span>Discounts</span><span>${rs(st.discount)}</span></div><div><span>Cash collected</span><span>${rs(st.expectedCash)}</span></div><div><span>GPay collected</span><span>${rs(st.expectedGpay)}</span></div><div><span>${st.duesChange < 0 ? 'Old dues collected (net)' : 'Added to shop dues'}</span><span>${rs(Math.abs(st.duesChange))}</span></div></div>`;
   const bars = (obj, f, lab) => { const e = Object.entries(obj).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 6), m = Math.max(1, ...e.map(x => x[1]));
     return e.map(([k, v]) => `<div><span>${esc(lab(k))}</span><i style="width:${v / m * 100}%"></i><span>${f(v)}</span></div>`).join('') || '<p class="mute">None.</p>'; };
   const dmg = {}; for (const b of t.bills) for (const l of b.damaged) dmg[l.pid] = (dmg[l.pid] || 0) + l.qty;
-  h += `<h2>Damaged / expired taken back</h2><div class="bars">${bars(dmg, v => v + ' pcs', pName)}</div>`;
+  h += `<h2>Damaged / expired exchanged</h2><div class="bars">${bars(dmg, v => v + ' pcs', pName)}</div>`;
   h += `<h2>Unsold back to bakery</h2><div class="bars">${bars(t.returned, v => v + ' pcs', pName)}</div>`;
   h += `<h2>Shops that owe most</h2><div class="bars">${bars(Object.fromEntries(liveShops().map(s => [s.id, dues(s.id)])), rs, k => shop(k).name)}</div>`;
   return h;
@@ -340,8 +343,8 @@ function getK(k) { const [a, pid] = k.split(':'), t = trip();
   return (a === 'sold' ? draft.sold : draft.dmg)[pid] || 0; }
 function setK(k, v) { const [a, pid] = k.split(':'), t = trip(); v = int(v);
   if (a === 'load') { if (t.closed) return; const l = (t.load[pid] ||= {qty: 0, extra: 0, rate: prod(pid).rate}); l[t.bills.length ? 'extra' : 'qty'] = v; }
-  else if (a === 'sold') draft.sold[pid] = Math.min(v, left(t, pid));
-  else draft.dmg[pid] = v; }
+  else if (a === 'sold') draft.sold[pid] = Math.min(v, left(t, pid) - (draft.dmg[pid] || 0));
+  else draft.dmg[pid] = Math.min(v, left(t, pid) - (draft.sold[pid] || 0)); }
 
 document.addEventListener('input', e => {
   const el = e.target, d = el.dataset, t = trip();

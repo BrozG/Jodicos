@@ -6,16 +6,17 @@ const JM = (() => {
   const isQty = n => Number.isInteger(n) && n >= 0;
   const isMoney = n => Number.isInteger(n) && n >= 0;
 
-  // One bill at one shop. lines/damaged: [{pid, qty, rate}] (rate in paise, snapshot from the van load)
+  // One bill at one shop. lines/damaged: [{pid, qty, rate}] (rate in paise, snapshot from the van load).
+  // damaged = damaged/expired pieces the shop handed back, exchanged 1:1 for fresh pieces of the same item from the van.
   function bill({ lines = [], damaged = [], discountPct = 0, duesBefore = 0, cash = 0, gpay = 0 }) {
     for (const l of [...lines, ...damaged]) if (!isQty(l.qty)) throw new Error(`bad quantity ${l.qty}`);
     if (!isMoney(cash) || !isMoney(gpay)) throw new Error('payment must be whole paise, not negative');
     if (!(discountPct >= 0 && discountPct <= 100)) throw new Error('discount must be 0-100%');
     const gross = sum(lines, l => l.qty * l.rate);
-    const damageCredit = sum(damaged, l => l.qty * l.rate);
-    const net = gross - damageCredit;
+    const damageCredit = 0;                                   // damaged goods are swapped for fresh van goods: no money
+    const net = gross;
     const discount = roundRupee(net * discountPct / 100);    // rounded once per bill
-    const total = net - discount;                             // can be negative: credit to the shop
+    const total = net - discount;
     const paid = cash + gpay;
     const duesAfter = duesBefore + total - paid;
     const duesPaid = Math.max(0, paid - Math.max(0, total));  // part of payment that cleared old dues
@@ -34,27 +35,29 @@ const JM = (() => {
       const sold = sum(bills, b => sum(b.lines.filter(l => l.pid === pid), l => l.qty));
       const ret = returned[pid] || 0;
       const damagedIn = sum(bills, b => sum((b.damaged || []).filter(l => l.pid === pid), l => l.qty));
-      return { pid, rate, loaded, sold, returned: ret, damagedIn, missing: loaded - sold - ret };
+      const exchanged = sum(bills.filter(b => b.exchange), b => sum((b.damaged || []).filter(l => l.pid === pid), l => l.qty));
+      return { pid, rate, loaded, sold, exchanged, returned: ret, damagedIn, missing: loaded - sold - exchanged - ret };
     });
     const r = bills.map(b => b.result);
     const loadValue = sum(goods, g => g.loaded * g.rate);
     const returnValue = sum(goods, g => g.returned * g.rate);
     const soldFromLoad = loadValue - returnValue;
     const soldBilled = sum(r, x => x.gross);
-    const damageCredit = sum(r, x => x.damageCredit);
+    const damageCredit = sum(r, x => x.damageCredit);          // only bills from before the exchange rule
+    const exchangeValue = sum(goods, g => g.exchanged * g.rate); // fresh goods given out, no money
     const discount = sum(r, x => x.discount);
     const duesChange = sum(r, x => x.duesChange);
     const expectedCash = sum(r, x => x.cash), expectedGpay = sum(r, x => x.gpay);
     const expected = expectedCash + expectedGpay;
-    const missingValue = soldFromLoad - soldBilled;
+    const missingValue = soldFromLoad - soldBilled - exchangeValue;
     return {
-      goods, loadValue, returnValue, soldFromLoad, soldBilled, damageCredit, discount, duesChange,
+      goods, loadValue, returnValue, soldFromLoad, soldBilled, damageCredit, exchangeValue, discount, duesChange,
       expectedCash, expectedGpay, expected, cashIn, gpayIn, handedIn: cashIn + gpayIn,
       cashDiff: cashIn - expectedCash, gpayDiff: gpayIn - expectedGpay,
       diff: cashIn + gpayIn - expected,                        // + excess, - deficit
       missingValue,
       // independent route to the same number; equal only when no goods are missing
-      crossCheck: soldFromLoad - damageCredit - discount - duesChange,
+      crossCheck: soldFromLoad - exchangeValue - damageCredit - discount - duesChange,
       goodsOk: goods.every(g => g.missing === 0),
     };
   }
@@ -66,22 +69,24 @@ const JM = (() => {
                               catch (e) { out.push({ name, pass: false, detail: e.message }); } };
     const eq = (a, b, what) => { if (a !== b) throw new Error(`${what}: expected ${b / 100}, got ${a / 100}`); };
     const R = { bread: P(40), bun: P(32) };
-    const mk = (lines, damaged, o) => ({ lines, damaged, result: bill({ lines, damaged, ...o }) });
+    const mk = (lines, damaged, o) => ({ lines, damaged, exchange: true, result: bill({ lines, damaged, ...o }) });
 
-    t('Worked example: two shops, discount, damage, dues, gpay only', () => {
+    t('Worked example: two shops, discount, damaged exchanged, dues, gpay only', () => {
       const A = mk([{ pid: 'bread', qty: 25, rate: R.bread }, { pid: 'bun', qty: 15, rate: R.bun }],
                    [{ pid: 'bread', qty: 2, rate: R.bread }], { discountPct: 5, duesBefore: P(10000) });
       const B = mk([{ pid: 'bread', qty: 20, rate: R.bread }, { pid: 'bun', qty: 12, rate: R.bun }], [],
                    { duesBefore: P(2000), gpay: P(2184) });
-      eq(A.result.gross, P(1480), 'A gross'); eq(A.result.damageCredit, P(80), 'A damage');
-      eq(A.result.discount, P(70), 'A discount'); eq(A.result.total, P(1330), 'A bill');
-      eq(A.result.duesAfter, P(11330), 'A dues'); eq(B.result.duesPaid, P(1000), 'B dues paid');
+      eq(A.result.gross, P(1480), 'A gross'); eq(A.result.damageCredit, 0, 'A damage money');
+      eq(A.result.discount, P(74), 'A discount'); eq(A.result.total, P(1406), 'A bill');
+      eq(A.result.duesAfter, P(11406), 'A dues'); eq(B.result.duesPaid, P(1000), 'B dues paid');
       eq(B.result.duesAfter, P(1000), 'B dues');
+      // van: 50 bread = 25 + 20 sold + 2 exchanged + 3 unsold; 30 bun = 15 + 12 sold + 3 unsold
       const s = settle({ load: { bread: { qty: 50, rate: R.bread }, bun: { qty: 30, rate: R.bun } },
-                         returned: { bread: 5, bun: 3 }, bills: [A, B], cashIn: 0, gpayIn: P(2184) });
+                         returned: { bread: 3, bun: 3 }, bills: [A, B], cashIn: 0, gpayIn: P(2184) });
       if (!s.goodsOk) throw new Error('goods should balance');
+      eq(s.goods[0].exchanged, 2, 'bread exchanged');
       eq(s.expected, P(2184), 'expected'); eq(s.crossCheck, s.expected, 'cross-check');
-      eq(s.diff, 0, 'excess/deficit'); return 'Expected ₹2,184, handed in ₹2,184, difference ₹0';
+      eq(s.diff, 0, 'excess/deficit'); return 'Bill ₹1,406, 2 bread exchanged at no charge, expected ₹2,184, difference ₹0';
     });
     t('Cash only, GPay only and split payments give the same total', () => {
       const L = [{ pid: 'bread', qty: 10, rate: R.bread }];
@@ -94,9 +99,19 @@ const JM = (() => {
       const x = bill({ lines: [{ pid: 'x', qty: 1, rate: P(333) }], discountPct: 5 }); // 16.65 -> 17
       eq(x.discount, P(17), 'discount'); eq(x.total, P(316), 'bill');
     });
-    t('Damage worth more than today\'s purchase becomes a credit against dues', () => {
-      const x = bill({ lines: [{ pid: 'bun', qty: 1, rate: R.bun }], damaged: [{ pid: 'bread', qty: 3, rate: R.bread }], duesBefore: P(500) });
-      eq(x.total, P(-88), 'bill'); eq(x.duesAfter, P(412), 'dues');
+    t('Damaged goods never change the bill or dues', () => {
+      const L = [{ pid: 'bun', qty: 5, rate: R.bun }];
+      const a = bill({ lines: L, duesBefore: P(500) });
+      const b = bill({ lines: L, damaged: [{ pid: 'bread', qty: 3, rate: R.bread }], duesBefore: P(500) });
+      eq(b.total, a.total, 'bill'); eq(b.duesAfter, a.duesAfter, 'dues'); eq(b.total, P(160), 'bill value');
+    });
+    t('Exchanged pieces count as goods out of the van: forgetting them shows as missing', () => {
+      const A = mk([{ pid: 'bread', qty: 10, rate: R.bread }], [{ pid: 'bread', qty: 2, rate: R.bread }], { cash: P(400) });
+      const ok = settle({ load: { bread: { qty: 15, rate: R.bread } }, returned: { bread: 3 }, bills: [A], cashIn: P(400) });
+      if (!ok.goodsOk || ok.diff !== 0 || ok.crossCheck !== ok.expected) throw new Error('should balance');
+      const bad = settle({ load: { bread: { qty: 15, rate: R.bread } }, returned: { bread: 5 }, bills: [A], cashIn: P(400) });
+      if (bad.goods[0].missing !== -2) throw new Error('2 extra pieces should show');
+      return '15 loaded = 10 sold + 2 exchanged + 3 unsold';
     });
     t('Unpaid bill adds to dues; part payment adds only the rest', () => {
       const L = [{ pid: 'bread', qty: 125, rate: R.bread }]; // 5000
@@ -138,7 +153,7 @@ const JM = (() => {
         const bills = [];
         for (let k = 0; k < 1 + rnd(6); k++) {
           const lines = items.map(i => { const q = rnd(left[i.pid] + 1); left[i.pid] -= q; return { pid: i.pid, qty: q, rate: i.rate }; });
-          const damaged = items.filter(() => rnd(3) === 0).map(i => ({ pid: i.pid, qty: rnd(4), rate: i.rate }));
+          const damaged = items.filter(() => rnd(3) === 0).map(i => { const q = rnd(Math.min(4, left[i.pid]) + 1); left[i.pid] -= q; return { pid: i.pid, qty: q, rate: i.rate }; });
           const gross = lines.reduce((t, l) => t + l.qty * l.rate, 0);
           const pay = rnd(gross + 1); const cash = rnd(pay + 1);
           bills.push(mk(lines, damaged, { discountPct: [0, 2, 5, 7.5, 10][rnd(5)], duesBefore: P(rnd(20000)), cash, gpay: pay - cash }));
