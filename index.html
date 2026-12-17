@@ -53,6 +53,8 @@ label{display:grid;gap:6px;font-weight:700;font-size:16px;margin:12px 0}
 .row .grow{flex:1}
 .row .grow b{display:block}
 .row .n{font-size:20px;font-weight:700;white-space:nowrap}
+.row .open{flex:1;display:flex;align-items:center;gap:12px;background:none;border:0;padding:0;min-height:52px;text-align:left;font-weight:400;color:inherit;justify-content:space-between}
+.row .del{flex:none;padding:6px 12px;min-height:44px;font-size:15px}
 .stp{display:flex;align-items:center;flex:none}
 .stp .sb{width:52px;height:52px;padding:0;font-size:28px;border-radius:12px;background:var(--soft)}
 .stp .sv{width:58px;text-align:center;border:0;font:700 22px "Barlow Semi Condensed",sans-serif;padding:0;background:transparent}
@@ -111,7 +113,6 @@ const ui = {sheet: null, confirm: null, shop: null, day: today, math: false, arm
 const blank = () => { S = {products: [], shops: [], ledger: [], vans: [{id: 'v1', vehicle: '2022', driver: '', supplier: ''}], trips: [], n: 1, vendorList: 'off'}; };
 try { S = JSON.parse(localStorage.getItem(KEY)); } catch {}
 if (!S || !S.vans) { blank(); delete S.vendorList; }   // first time on this phone: the printed list is added below
-const vendorShops = () => S.shops.filter(s => s.list === VENDOR_LIST.code);
 function addVendorList() {   // adds shops from the printed list that are not in the app yet (same name and area)
   const have = new Set(S.shops.filter(s => !s.deleted).map(s => (s.name + '|' + s.area).toLowerCase()));
   let n = 0;
@@ -301,9 +302,8 @@ function shopsScreen() {
   const total = liveShops().reduce((a, s) => a + dues(s.id), 0);
   return `<div class="row" style="border:0;padding:0"><span class="grow"><h1>Shops</h1><span class="mute">All shops owe ${rs(total)}</span></span></div>
   <details id="addshopbox" ${!liveShops().length || ui.addshopbox ? 'open' : ''}><summary>+ Add a shop</summary><label for="ns-name">Shop name<input id="ns-name" autocomplete="off"></label><label for="ns-area">Area<input id="ns-area" autocomplete="off"></label><label for="ns-phone">Contact number (optional)<input id="ns-phone" type="tel" inputmode="tel" autocomplete="off" placeholder="10-digit mobile number"></label><label for="ns-dues">Old dues ₹ (if any)<input id="ns-dues" inputmode="decimal" placeholder="0"></label><p class="err" id="nserr"></p><button type="button" class="main wide" id="addshop">Add shop</button></details>
-  <input id="find" placeholder="Search shop name" aria-label="Search shop name" style="margin-top:8px" autocomplete="off"><div class="list" style="margin-top:10px">` +
-  (liveShops().map(s => `<button type="button" class="row shoprow" data-open="${s.id}" data-name="${esc((s.name + ' ' + s.area + ' ' + (s.phone || '')).toLowerCase())}"><span class="grow"><b>${esc(s.name)}</b><span class="mute">${esc([s.area, s.phone].filter(Boolean).join(' · '))}</span></span><span class="n ${dues(s.id) > 0 ? 'bad' : 'mute'}">${rs(dues(s.id))}</span></button>`).join('') || '<p class="mute empty">No shops yet.</p>') + '</div>' +
-  `<h2>Printed shop list (${VENDOR_LIST.code})</h2>` + (vendorShops().some(s => !s.deleted) ? `<p class="hint">${vendorShops().filter(s => !s.deleted).length} shops from the printed list are in the app.</p><button type="button" class="warn wide" id="delvendors">Delete all shops from the printed list</button>` : `<p class="hint">The printed list is not in the app.</p><button type="button" class="wide" id="addvendors">Add the ${VENDOR_LIST.rows.length} shops from the printed list</button>`);
+  <input id="find" placeholder="Search shop name" aria-label="Search shop name" style="margin-top:8px" autocomplete="off" value="${esc(ui.find || '')}"><div class="list" style="margin-top:10px">` +
+  (liveShops().map(s => `<div class="row shoprow" data-name="${esc((s.name + ' ' + s.area + ' ' + (s.phone || '')).toLowerCase())}"><button type="button" class="open" data-open="${s.id}"><span class="grow"><b>${esc(s.name)}</b><span class="mute">${esc([s.area, s.phone].filter(Boolean).join(' · '))}</span></span><span class="n ${dues(s.id) > 0 ? 'bad' : 'mute'}">${rs(dues(s.id))}</span></button><button type="button" class="warn del" data-delshop="${s.id}" aria-label="Delete ${esc(s.name)}">Delete</button></div>`).join('') || '<p class="mute empty">No shops yet.</p>') + '</div>';
 }
 
 function reportScreen() {
@@ -360,6 +360,7 @@ function render() {
   document.getElementById('sheet').innerHTML = ui.sheet || ui.confirm ? sheetHTML() : '';
   if (ui.confirm) document.getElementById('confirmtxt')?.focus();
   if (r === 'close') { const b = document.getElementById('bal'); if (b) b.innerHTML = balHTML(); }
+  const f = document.getElementById('find'); if (f && f.value) f.dispatchEvent(new Event('input', {bubbles: true}));   // keep the search after a delete
   store();
 }
 function light() {   // update totals without re-drawing inputs being typed in
@@ -387,7 +388,7 @@ document.addEventListener('input', e => {
   const el = e.target, d = el.dataset, t = trip();
   if (d.set) { setK(d.set, el.value); light(); return; }
   if (el.id === 'confirmtxt') { document.getElementById('confirmdel').disabled = !confirmed(); return; }
-  if (el.id === 'find') { const q = el.value.toLowerCase().trim(); if (draft) draft.q = el.value; for (const r of document.querySelectorAll('.shoprow')) r.hidden = q && !r.dataset.name.includes(q); return; }
+  if (el.id === 'find') { const q = el.value.toLowerCase().trim(); if (route() === 'bill' && draft) draft.q = el.value; else ui.find = el.value; for (const r of document.querySelectorAll('.shoprow')) r.hidden = q && !r.dataset.name.includes(q); return; }
   if (el.id === 'disc') { draft.disc = Math.min(100, num(el.value)); for (const c of document.querySelectorAll('[data-disc]')) c.setAttribute('aria-pressed', 'false'); light(); return; }
   if (el.id === 'cash' || el.id === 'gpay') { draft[el.id] = num(el.value); light(); return; }
   if (el.id === 'upi') { draft.upiRef = el.value.slice(0, 40); return; }
@@ -432,18 +433,13 @@ document.addEventListener('click', e => {
   if (d.open !== undefined) { ui.shop = d.open || null; render(); window.scrollTo(0, 0); return; }
   if (d.adj) { const amt = P(num(document.getElementById('adj').value)); if (!amt) return; S.ledger.push({shopId: ui.shop, amount: amt * Number(d.adj), kind: d.adj === '1' ? 'Added by admin' : 'Taken off by admin', date: today}); render(); return; }
   if (b.id === 'savephone') { const v = cleanPhone(document.getElementById('shopphone').value); if (!phoneOk(v)) { document.getElementById('pherr').textContent = 'The contact number should be 10 digits.'; return; } shop(ui.shop).phone = v; render(); return; }
-  if (b.id === 'delvendors') { const n = vendorShops().filter(s => !s.deleted).length; ui.confirm = {kind: 'vendors', title: 'Delete ' + n + ' shops?', note: 'All shops from the printed list ' + VENDOR_LIST.code + ' will be removed. Shops you added yourself stay. Old bills stay in the records.'}; render(); return; }
-  if (b.id === 'addvendors') { addVendorList(); render(); return; }
-  if (b.id === 'delshop') { const sh = shop(ui.shop); ui.confirm = {kind: 'shop', id: sh.id, title: 'Delete ' + sh.name + '?', note: (dues(sh.id) ? 'This shop still has ' + rs(dues(sh.id)) + ' dues. ' : '') + 'Old bills stay in the records.'}; render(); return; }
+  if (b.id === 'delshop' || d.delshop) { const sh = shop(d.delshop || ui.shop); ui.confirm = {kind: 'shop', id: sh.id, title: 'Delete ' + sh.name + '?', note: (dues(sh.id) ? 'This shop still has ' + rs(dues(sh.id)) + ' dues. ' : '') + 'Old bills stay in the records.'}; render(); return; }
   if (b.id === 'confirmdel') { if (!confirmed()) return; const c = ui.confirm; ui.confirm = null;
     if (c.kind === 'shop') { const id = c.id; if (S.trips.some(x => x.bills.some(y => y.shopId === id))) shop(id).deleted = true; else { S.shops = S.shops.filter(x => x.id !== id); S.ledger = S.ledger.filter(x => x.shopId !== id); }
       if (draft?.shopId === id) newDraft(); ui.shop = null; }
     if (c.kind === 'prod') { const id = c.id, used = S.trips.some(x => x.load[id] || x.returned[id] !== undefined || x.bills.some(y => y.lines.some(l => l.pid === id) || y.damaged.some(l => l.pid === id)));
       if (used) prod(id).deleted = true; else S.products = S.products.filter(p => p.id !== id); }
     if (c.kind === 'wipe') { blank(); draft = null; }
-    if (c.kind === 'vendors') { const used = new Set(S.trips.flatMap(x => x.bills.map(y => y.shopId)));
-      for (const sh of vendorShops()) { if (used.has(sh.id) || dues(sh.id)) sh.deleted = true; }
-      S.shops = S.shops.filter(sh => sh.list !== VENDOR_LIST.code || sh.deleted); S.ledger = S.ledger.filter(e => shop(e.shopId)); if (draft && !shop(draft.shopId)) newDraft(); }
     render(); return; }
   if (b.id === 'addshop') { const name = document.getElementById('ns-name').value.trim(); if (!name) { document.getElementById('nserr').textContent = 'Type the shop name.'; return; }
     const area0 = document.getElementById('ns-area').value.trim();
