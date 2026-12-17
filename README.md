@@ -28,6 +28,7 @@ Van, end of day
 per item: loaded + extra = sold + exchanged for damaged + unsold back    (else: missing)
 expected = Σ cash on bills + Σ GPay on bills
 excess / deficit = (cash handed in + GPay received) − expected
+expected = collected for today's bills + old dues collected   (shown separately)
 cross-check: load − unsold − exchanged goods − discount − new dues = expected
 ```
 

@@ -49,10 +49,13 @@ const JM = (() => {
     const duesChange = sum(r, x => x.duesChange);
     const expectedCash = sum(r, x => x.cash), expectedGpay = sum(r, x => x.gpay);
     const expected = expectedCash + expectedGpay;
+    const duesCollected = sum(r, x => x.duesPaid);          // old dues paid back today (incl. any advance)
+    const billsCollected = expected - duesCollected;          // paid towards today's bills
+    const newDues = duesChange + duesCollected;               // today's bills left unpaid
     const missingValue = soldFromLoad - soldBilled - exchangeValue;
     return {
       goods, loadValue, returnValue, soldFromLoad, soldBilled, damageCredit, exchangeValue, discount, duesChange,
-      expectedCash, expectedGpay, expected, cashIn, gpayIn, handedIn: cashIn + gpayIn,
+      expectedCash, expectedGpay, expected, billsCollected, duesCollected, newDues, cashIn, gpayIn, handedIn: cashIn + gpayIn,
       cashDiff: cashIn - expectedCash, gpayDiff: gpayIn - expectedGpay,
       diff: cashIn + gpayIn - expected,                        // + excess, - deficit
       missingValue,
@@ -86,7 +89,9 @@ const JM = (() => {
       if (!s.goodsOk) throw new Error('goods should balance');
       eq(s.goods[0].exchanged, 2, 'bread exchanged');
       eq(s.expected, P(2184), 'expected'); eq(s.crossCheck, s.expected, 'cross-check');
-      eq(s.diff, 0, 'excess/deficit'); return 'Bill ₹1,406, 2 bread exchanged at no charge, expected ₹2,184, difference ₹0';
+      eq(s.diff, 0, 'excess/deficit');
+      eq(s.billsCollected, P(1184), 'collected for bills'); eq(s.duesCollected, P(1000), 'old dues collected'); eq(s.newDues, P(1406), 'new dues');
+      return 'Collected ₹1,184 for bills + ₹1,000 old dues = ₹2,184; ₹1,406 left as new dues';
     });
     t('Cash only, GPay only and split payments give the same total', () => {
       const L = [{ pid: 'bread', qty: 10, rate: R.bread }];
@@ -161,6 +166,9 @@ const JM = (() => {
         const st = settle({ load: Object.fromEntries(items.map(i => [i.pid, { qty: i.qty, rate: i.rate }])), returned: left, bills, cashIn: 0, gpayIn: 0 });
         if (!st.goodsOk) throw new Error('day ' + day + ' goods off');
         eq(st.crossCheck, st.expected, 'day ' + day);
+        eq(st.billsCollected + st.duesCollected, st.expected, 'split day ' + day);
+        eq(st.newDues - st.duesCollected, st.duesChange, 'dues day ' + day);
+        if (st.billsCollected < 0 || st.billsCollected > st.soldBilled - st.discount) throw new Error('bills collected out of range day ' + day);
       }
       return 'no mismatches';
     });
