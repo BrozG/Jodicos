@@ -3,7 +3,7 @@
 Billing and end-of-day settlement for Jodicos Bakery's delivery van, Upper Syari, Gangtok.
 One van for now, made for phones. Starts empty: add products in **Setup** and shops in **Shops**.
 
-The day is three steps on the **Today** screen: **Load van** → **Make a bill** at each shop (pick shop, tap + for goods, damaged exchange, discount, cash/GPay) → **Close day** (count unsold goods and money). **Report** shows each day; **Setup** has products, backup and the math checks.
+The day is three steps on the **Today** screen: **Load van** → **Make a bill** at each shop (pick shop, tap + for goods, damaged exchange, offer (free pieces), cash/GPay) → **Close day** (count unsold goods and money). **Report** shows each day; **Setup** has products, backup and the math checks.
 
 ## Files
 
@@ -18,19 +18,19 @@ Shop bill
 ```
 goods        = Σ sold qty × rate
 damaged      = shown on the bill in pieces only   (swapped 1:1 for fresh pieces from the van, no money)
-discount     = goods × bill %                    (typed on the bill, rounded to ₹1 once)
-today's bill = goods − discount
+offer        = free pieces with the order, out of the van, no money
+today's bill = goods                             (discounts are gone; old bills keep theirs)
 paid         = cash + GPay                       (either can be 0)
 dues after   = dues before + today's bill − paid
 ```
 
 Van, end of day
 ```
-per item: loaded + extra = sold + exchanged for damaged + unsold back    (else: missing)
+per item: loaded + extra = sold + exchanged for damaged + offer + unsold back    (else: missing)
 expected = Σ cash on bills + Σ GPay on bills
 excess / deficit = (cash handed in + GPay received) − expected
 expected = collected for today's bills + old dues collected   (shown separately)
-cross-check: load − unsold − exchanged goods − discount − new dues = expected
+cross-check: load − unsold − exchanged goods − offer goods − new dues + old dues collected = expected
 ```
 
 ## Hosting
