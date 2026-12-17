@@ -124,13 +124,21 @@ function addVendorList() {   // adds shops from the printed list that are not in
   }
   S.vendorList = VENDOR_LIST.code; return n;
 }
+S.trips = S.trips.filter(t => t.closed || t.bills.length || Object.values(t.load).some(l => (l.qty || 0) + (l.extra || 0) > 0) || t.date >= today);
 if (!S.vendorList) { addVendorList(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} }
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 
 /* ---------- data helpers (same format as before) ---------- */
-function trip(date = today) {
-  let t = S.trips.find(x => x.vanId === 'v1' && x.date === date);
-  if (!t && date === today) S.trips.push(t = {id: 'v1' + date, vanId: 'v1', date, load: {}, bills: [], returned: {}, cashIn: 0, gpayIn: 0, closed: false});
+const nextDay = d => { const x = new Date(d + 'T00:00'); x.setDate(x.getDate() + 1); return x.toLocaleDateString('en-CA'); };
+// A van day stays open until "Close day", even across midnight, so goods loaded the evening before are still there next morning.
+// trip(date) looks up a day for the report; trip() is the open van day.
+function trip(date) {
+  if (date) return S.trips.filter(x => x.vanId === 'v1' && x.date === date).pop();
+  let t = S.trips.filter(x => x.vanId === 'v1' && !x.closed).sort((a, b) => a.date.localeCompare(b.date))[0];
+  if (!t) {
+    const date = S.trips.some(x => x.date === today) ? nextDay(today) : today;   // today already closed: the next load is for tomorrow
+    S.trips.push(t = {id: 'v1' + Date.now(), vanId: 'v1', date, load: {}, bills: [], returned: {}, cashIn: 0, gpayIn: 0, closed: false});
+  }
   return t;
 }
 const loadedQty = (t, pid) => (t.load[pid]?.qty || 0) + (t.load[pid]?.extra || 0);
@@ -208,7 +216,10 @@ function sheetHTML() {
 /* ---------- screens ---------- */
 function todayScreen() {
   const t = trip(), st = settleTrip(t), pcs = loadedIds(t).reduce((a, p) => a + loadedQty(t, p), 0);
-  let h = '';
+  let h = `<div class="row" style="border:0;padding:4px 0 0"><span class="grow"><b style="font-size:20px">Delivery day: ${nice(t.date)}</b><span class="mute">${t.date === today ? 'today' : t.date === nextDay(today) ? (pcs ? 'tomorrow, loaded in advance' : 'tomorrow') : 'not closed yet'}</span></span>${!t.bills.length ? '<a class="btn" href="#load">Change</a>' : ''}</div>`;
+  if (t.date < today) h += `<div class="result"><b class="bad">${nice(t.date)} is still open</b><p>Close that day first (step 3). The next day starts after it is closed.</p></div>`;
+  const last = S.trips.filter(x => x.closed).sort((a, b) => a.date.localeCompare(b.date)).pop();
+  if (last && !t.bills.length) { const ls = settleTrip(last); h += `<p class="hint"><a href="#report">Last closed day ${nice(last.date)}</a>: ${ls.diff === 0 ? 'money matched' : ls.diff < 0 ? 'short by ' + rs(-ls.diff) : 'extra ' + rs(ls.diff)}.</p>`; }
   if (!liveProducts().length || !liveShops().length) h += `<div class="result"><b>First, set up</b><p>${!liveProducts().length ? 'Add your products and rates in <a href="#setup">Setup</a>. ' : ''}${!liveShops().length ? 'Add your shops in <a href="#shops">Shops</a>.' : ''}</p></div>`;
   const tile = (n, href, title, sub, cls) => t.closed && n < 3 ? `<div class="tile done"><span class="no">${n}</span><div><h3>${title}</h3><p>${sub}</p></div></div>` : `<a class="tile ${cls || ''}" href="${href}"><span class="no">${n}</span><div><h3>${title}</h3><p>${sub}</p></div><span class="go" aria-hidden="true">›</span></a>`;
   h += tile(1, '#load', 'Load van', pcs ? `${pcs} pieces loaded · ${rs(st.loadValue)}` : 'Enter what goes in the van', pcs ? '' : 'now');
@@ -223,12 +234,14 @@ function loadScreen() {
   const t = trip(), extra = t.bills.length > 0;
   if (t.closed) return '<p class="empty">This day is closed.</p>';
   if (!liveProducts().length) return '<p class="empty">No products yet. Add them in <a href="#setup">Setup</a>.</p>';
-  return `<p class="hint">${extra ? 'Bills are already made, so you can only add extra goods now.' : 'Tap + or type the number of pieces.'}</p><div class="list">` +
+  const opts = [today, nextDay(today)], taken = d => S.trips.some(x => x !== t && x.date === d);
+  const pick = extra ? `<p><b>Delivery day: ${nice(t.date)}</b></p>` : `<h2 style="margin-top:6px">Delivery day</h2><div class="chips">${opts.map((d, i) => `<button type="button" data-tday="${d}" aria-pressed="${t.date === d}" ${taken(d) ? 'disabled' : ''}>${i ? 'Tomorrow' : 'Today'} · ${nice(d)}</button>`).join('')}</div><p class="hint">Loading the evening before? Pick Tomorrow. The load stays saved overnight until the day is closed.</p>`;
+  return pick + `<p class="hint">${extra ? 'Bills are already made, so you can only add extra goods now.' : 'Tap + or type the number of pieces.'}</p><div class="list">` +
     liveProducts().map(p => { const l = t.load[p.id] || {}; return `<div class="row"><span class="grow"><b>${esc(p.name)}</b><span class="mute">₹${rateFor(t, p.id) / 100}${extra ? ` · loaded ${l.qty || 0}${l.extra ? ' + ' + l.extra : ''}` : ''}</span></span>${stepper('load:' + p.id, extra ? l.extra : l.qty)}</div>`; }).join('') + '</div>';
 }
 const loadBar = () => { const t = trip(), st = settleTrip(t), pcs = loadedIds(t).reduce((a, p) => a + loadedQty(t, p), 0); return bar(`${pcs} pieces in van`, rs(st.loadValue), '<a class="btn main" href="#today">Done</a>'); };
 
-function newDraft() { draft = {step: 1, date: today, shopId: null, sold: {}, dmg: {}, offer: {}, cash: 0, gpay: 0, upiRef: '', shot: '', dmgOpen: false, offerOpen: false, q: ''}; }
+function newDraft() { draft = {step: 1, tripId: trip().id, shopId: null, sold: {}, dmg: {}, offer: {}, cash: 0, gpay: 0, upiRef: '', shot: '', dmgOpen: false, offerOpen: false, q: ''}; }
 function draftBill() {
   const t = trip();
   const lines = Object.entries(draft.sold).filter(([, q]) => q > 0).map(([pid, qty]) => ({pid, qty, rate: rateFor(t, pid)}));
@@ -241,7 +254,7 @@ function billScreen() {
   const t = trip();
   if (t.closed) return '<p class="empty">This day is closed.</p>';
   if (!liveShops().length) return '<p class="empty">No shops yet. Add them in <a href="#shops">Shops</a>.</p>';
-  if (!draft || draft.date !== today) newDraft();
+  if (!draft || draft.tripId !== t.id) newDraft();
   if (draft.step === 1) return `<h2>Which shop?</h2><input id="find" placeholder="Search shop name" value="${esc(draft.q)}" aria-label="Search shop name" autocomplete="off"><div class="list" style="margin-top:10px">` +
     liveShops().map(s => `<button type="button" class="row shoprow" data-pick="${s.id}" data-name="${esc((s.name + ' ' + s.area).toLowerCase())}"><span class="grow"><b>${esc(s.name)}</b><span class="mute">${esc(s.area)}</span></span><span class="${dues(s.id) > 0 ? 'bad' : 'mute'}">${dues(s.id) ? 'dues ' + rs(dues(s.id)) : 'no dues'}</span></button>`).join('') + '</div>';
   const sh = shop(draft.shopId);
@@ -380,7 +393,7 @@ function light() {   // update totals without re-drawing inputs being typed in
   const gb = document.getElementById('gpaybox'); if (gb && draft) gb.hidden = !draft.gpay;
   store();
 }
-function checkDay() { if (localDay() !== today) { today = localDay(); draft = null; ui.day = today; render(); } }
+function checkDay() { if (localDay() !== today) { today = localDay(); ui.day = today; render(); } }   // the open van day and its load stay as they are
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDay(); });
 setInterval(checkDay, 60000);
 window.addEventListener('hashchange', () => { ui.armed = null; ui.bkmsg = ''; if (route() !== 'shops') ui.shop = null; render(); window.scrollTo(0, 0); });
@@ -422,6 +435,7 @@ document.addEventListener('click', e => {
   if (d.pick) { draft.shopId = d.pick; draft.step = 2; render(); window.scrollTo(0, 0); return; }
   if (d.step) { draft.step = +d.step; render(); window.scrollTo(0, 0); return; }
   if (b.id === 'dmgtoggle') { draft.dmgOpen = !draft.dmgOpen; render(); return; }
+  if (d.tday) { if (!t.bills.length && !S.trips.some(x => x !== t && x.date === d.tday)) t.date = d.tday; render(); return; }
   if (b.id === 'offertoggle') { draft.offerOpen = !draft.offerOpen; render(); return; }
   if (d.pay) { const r = draftBill().result, all = Math.max(0, r.total) / 100; draft.cash = d.pay === 'cash' ? all : 0; draft.gpay = d.pay === 'gpay' ? all : 0; render(); return; }
   if (b.id === 'save') {
