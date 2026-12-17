@@ -100,7 +100,8 @@ details summary{min-height:52px;display:flex;align-items:center;font-weight:700;
 const P = JM.P, KEY = 'jodicos-data-1';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rs = p => (p < 0 ? '−' : '') + '₹' + (Math.abs(p) / 100).toLocaleString('en-IN', {maximumFractionDigits: 2});
-const today = new Date().toLocaleDateString('en-CA');
+const localDay = () => new Date().toLocaleDateString('en-CA');
+let today = localDay();   // re-checked when the app comes back to the screen, so a page left open overnight moves to the new day
 const nice = d => new Date(d + 'T00:00').toLocaleDateString('en-IN', {weekday: 'short', day: 'numeric', month: 'short'});
 const num = v => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : 0; };
 const int = v => Math.floor(num(v));
@@ -313,7 +314,7 @@ function setupScreen() {
   (liveProducts().map(p => `<div class="row" style="flex-wrap:wrap"><span class="grow"><b>${esc(p.name)}</b></span><label style="margin:0;display:flex;align-items:center;gap:6px;font-weight:400" for="rate-${p.id}">₹<input style="width:96px;text-align:right" inputmode="decimal" id="rate-${p.id}" data-rate="${p.id}" value="${p.rate / 100}"></label><button type="button" class="warn" data-delprod="${p.id}" style="min-width:84px">Delete</button></div>`).join('') || '<p class="mute empty">No products yet.</p>') +
   `</div><p class="err" id="perr"></p><details id="addprodbox" ${!liveProducts().length || ui.addprodbox ? 'open' : ''}><summary>+ Add a product</summary><div class="two"><label for="np-name">Name<input id="np-name" autocomplete="off"></label><label for="np-rate">Rate ₹<input id="np-rate" inputmode="decimal"></label></div><p class="err" id="nperr"></p><button type="button" class="main wide" id="addprod">Add product</button></details>
   <h2>Backup</h2><p class="hint">Everything is saved only on this phone. If the browser data is cleared, it is gone. Save a backup every evening.</p>
-  <div class="two"><button type="button" id="backup">Save backup</button><label for="restore" class="btn" style="margin:0">Load backup<input id="restore" type="file" accept="application/json,.json" hidden></label></div><p class="err" id="bkerr"></p>
+  <div class="two"><button type="button" id="backup">Save backup</button><label for="restore" class="btn" style="margin:0">Load backup<input id="restore" type="file" accept="application/json,.json" hidden></label></div><p id="bkerr" class="${ui.bkok ? 'ok' : 'err'}">${esc(ui.bkmsg || '')}</p><p class="hint">${S.lastBackup ? 'Last backup saved: ' + esc(S.lastBackup) : 'No backup saved yet.'}</p>
   <h2>Check the math</h2><button type="button" class="wide" id="math">${ui.math ? 'Hide checks' : 'Run math checks'}</button>`;
   if (ui.math) {
     const res = JM.runTests(), pass = res.filter(r => r.pass).length;
@@ -349,7 +350,10 @@ function light() {   // update totals without re-drawing inputs being typed in
   const gb = document.getElementById('gpaybox'); if (gb && draft) gb.hidden = !draft.gpay;
   store();
 }
-window.addEventListener('hashchange', () => { ui.armed = null; if (route() !== 'shops') ui.shop = null; render(); window.scrollTo(0, 0); });
+function checkDay() { if (localDay() !== today) { today = localDay(); draft = null; ui.day = today; render(); } }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDay(); });
+setInterval(checkDay, 60000);
+window.addEventListener('hashchange', () => { ui.armed = null; ui.bkmsg = ''; if (route() !== 'shops') ui.shop = null; render(); window.scrollTo(0, 0); });
 
 function getK(k) { const [a, pid] = k.split(':'), t = trip();
   if (a === 'load') { const l = t.load[pid] || {}; return (t.bills.length ? l.extra : l.qty) || 0; }
@@ -377,7 +381,7 @@ document.addEventListener('change', e => {
   const el = e.target;
   if (el.dataset.set) { render(); return; }
   if (el.id === 'shot' && el.files[0]) { const r = new FileReader(); r.onload = () => { draft.shot = r.result; render(); }; r.readAsDataURL(el.files[0]); }
-  if (el.id === 'restore' && el.files[0]) { const r = new FileReader(); r.onload = () => { try { const x = JSON.parse(r.result); if (!x.vans || !x.ledger || !x.trips) throw 0; S = x; draft = null; render(); document.getElementById('bkerr').textContent = 'Backup loaded.'; } catch { document.getElementById('bkerr').textContent = 'That file is not a Jodicos backup.'; } }; r.readAsText(el.files[0]); }
+  if (el.id === 'restore' && el.files[0]) { const r = new FileReader(); r.onload = () => { try { const x = JSON.parse(r.result); if (!x.vans || !x.ledger || !x.trips) throw 0; S = x; draft = null; ui.bkok = true; ui.bkmsg = 'Backup loaded from ' + el.files[0].name + '.'; render(); } catch { ui.bkok = false; ui.bkmsg = 'That file is not a Jodicos backup.'; render(); } }; r.readAsText(el.files[0]); }
 });
 document.addEventListener('click', e => {
   if (e.target.dataset?.close) { ui.sheet = null; ui.confirm = null; render(); return; }
@@ -427,7 +431,12 @@ document.addEventListener('click', e => {
     S.products.push({id: 'p' + Date.now(), name, rate: P(rate)}); ui.addprodbox = true; render(); document.getElementById('np-name').focus(); return; }
   if (d.day) { ui.day = d.day; render(); return; }
   if (b.id === 'math') { ui.math = !ui.math; render(); return; }
-  if (b.id === 'backup') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], {type: 'application/json'})); a.download = 'jodicos-backup-' + today + '.json'; a.click(); return; }
+  if (b.id === 'backup') {
+    const now = new Date(), stamp = localDay() + '_' + now.toTimeString().slice(0, 8).replace(/:/g, '-');   // unique name every time, so the phone never opens an older file of the same name
+    S.lastBackup = nice(localDay()) + ' ' + now.toTimeString().slice(0, 5); store();
+    const url = URL.createObjectURL(new Blob([JSON.stringify(S)], {type: 'application/json'})), a = document.createElement('a');
+    a.href = url; a.download = 'jodicos-backup-' + stamp + '.json'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+    ui.bkok = true; ui.bkmsg = 'Saved jodicos-backup-' + stamp + '.json in Downloads. Use the newest file when loading.'; render(); return; }
   if (b.id === 'wipe') { ui.confirm = {kind: 'wipe', title: 'Delete all data?', note: 'All products, shops, dues, bills and days on this phone will be deleted. Save a backup first if you may need it.'}; render(); return; }
 });
 render();
