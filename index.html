@@ -127,6 +127,8 @@ const prod = id => S.products.find(p => p.id === id);
 const liveProducts = () => S.products.filter(p => !p.deleted);
 const pName = id => prod(id)?.name || 'Item';
 const shop = id => S.shops.find(s => s.id === id);
+const cleanPhone = v => String(v || '').replace(/[^\d+]/g, '').slice(0, 15);
+const phoneOk = v => !v || /^\+?\d{10,13}$/.test(v);
 const liveShops = () => S.shops.filter(s => !s.deleted).sort((a, b) => a.name.localeCompare(b.name));
 const van = () => S.vans[0];
 const vanLabel = () => 'Van ' + (van().vehicle || '1');
@@ -273,7 +275,8 @@ const closeBar = () => { const t = trip(); if (t.closed || !loadedIds(t).length)
 function shopsScreen() {
   if (ui.shop && shop(ui.shop)) {
     const s = shop(ui.shop), hist = S.ledger.filter(e => e.shopId === s.id).slice().reverse();
-    return `<button type="button" data-open="">‹ All shops</button><h1 style="margin-top:14px">${esc(s.name)}</h1><p class="mute">${esc(s.area)}</p>
+    return `<button type="button" data-open="">‹ All shops</button><h1 style="margin-top:14px">${esc(s.name)}</h1><p class="mute">${esc(s.area)}</p>${s.phone ? `<a class="btn" style="margin-top:8px" href="tel:${esc(s.phone)}">Call ${esc(s.phone)}</a>` : ''}
+    <label for="shopphone">Contact number<input id="shopphone" type="tel" inputmode="tel" autocomplete="off" value="${esc(s.phone || '')}" placeholder="10-digit mobile number"></label><button type="button" id="savephone">Save number</button><p class="err" id="pherr"></p>
     <div class="result"><span class="mute">Dues now</span><div class="big ${dues(s.id) > 0 ? 'bad' : ''}">${rs(dues(s.id))}</div></div>
     <h2>Change dues</h2><label for="adj">Amount ₹<input id="adj" inputmode="decimal" placeholder="0"></label><div class="two"><button type="button" data-adj="1">Add to dues</button><button type="button" data-adj="-1">Take off dues</button></div>
     <h2>History</h2><div class="list">${hist.map(e => `<div class="row"><span class="grow">${esc(e.kind)}<span class="mute" style="display:block">${nice(e.date)}</span></span><span class="n">${rs(e.amount)}</span></div>`).join('') || '<p class="mute">Nothing yet.</p>'}</div>
@@ -281,9 +284,9 @@ function shopsScreen() {
   }
   const total = liveShops().reduce((a, s) => a + dues(s.id), 0);
   return `<div class="row" style="border:0;padding:0"><span class="grow"><h1>Shops</h1><span class="mute">All shops owe ${rs(total)}</span></span></div>
-  <details id="addshopbox" ${!liveShops().length || ui.addshopbox ? 'open' : ''}><summary>+ Add a shop</summary><label for="ns-name">Shop name<input id="ns-name" autocomplete="off"></label><label for="ns-area">Area<input id="ns-area" autocomplete="off"></label><label for="ns-dues">Old dues ₹ (if any)<input id="ns-dues" inputmode="decimal" placeholder="0"></label><p class="err" id="nserr"></p><button type="button" class="main wide" id="addshop">Add shop</button></details>
+  <details id="addshopbox" ${!liveShops().length || ui.addshopbox ? 'open' : ''}><summary>+ Add a shop</summary><label for="ns-name">Shop name<input id="ns-name" autocomplete="off"></label><label for="ns-area">Area<input id="ns-area" autocomplete="off"></label><label for="ns-phone">Contact number (optional)<input id="ns-phone" type="tel" inputmode="tel" autocomplete="off" placeholder="10-digit mobile number"></label><label for="ns-dues">Old dues ₹ (if any)<input id="ns-dues" inputmode="decimal" placeholder="0"></label><p class="err" id="nserr"></p><button type="button" class="main wide" id="addshop">Add shop</button></details>
   <input id="find" placeholder="Search shop name" aria-label="Search shop name" style="margin-top:8px" autocomplete="off"><div class="list" style="margin-top:10px">` +
-  (liveShops().map(s => `<button type="button" class="row shoprow" data-open="${s.id}" data-name="${esc((s.name + ' ' + s.area).toLowerCase())}"><span class="grow"><b>${esc(s.name)}</b><span class="mute">${esc(s.area)}</span></span><span class="n ${dues(s.id) > 0 ? 'bad' : 'mute'}">${rs(dues(s.id))}</span></button>`).join('') || '<p class="mute empty">No shops yet.</p>') + '</div>';
+  (liveShops().map(s => `<button type="button" class="row shoprow" data-open="${s.id}" data-name="${esc((s.name + ' ' + s.area + ' ' + (s.phone || '')).toLowerCase())}"><span class="grow"><b>${esc(s.name)}</b><span class="mute">${esc([s.area, s.phone].filter(Boolean).join(' · '))}</span></span><span class="n ${dues(s.id) > 0 ? 'bad' : 'mute'}">${rs(dues(s.id))}</span></button>`).join('') || '<p class="mute empty">No shops yet.</p>') + '</div>';
 }
 
 function reportScreen() {
@@ -411,6 +414,7 @@ document.addEventListener('click', e => {
     t.closed = true; ui.armed = null; location.hash = '#today'; render(); return; }
   if (d.open !== undefined) { ui.shop = d.open || null; render(); window.scrollTo(0, 0); return; }
   if (d.adj) { const amt = P(num(document.getElementById('adj').value)); if (!amt) return; S.ledger.push({shopId: ui.shop, amount: amt * Number(d.adj), kind: d.adj === '1' ? 'Added by admin' : 'Taken off by admin', date: today}); render(); return; }
+  if (b.id === 'savephone') { const v = cleanPhone(document.getElementById('shopphone').value); if (!phoneOk(v)) { document.getElementById('pherr').textContent = 'The contact number should be 10 digits.'; return; } shop(ui.shop).phone = v; render(); return; }
   if (b.id === 'delshop') { const sh = shop(ui.shop); ui.confirm = {kind: 'shop', id: sh.id, title: 'Delete ' + sh.name + '?', note: (dues(sh.id) ? 'This shop still has ' + rs(dues(sh.id)) + ' dues. ' : '') + 'Old bills stay in the records.'}; render(); return; }
   if (b.id === 'confirmdel') { if (!confirmed()) return; const c = ui.confirm; ui.confirm = null;
     if (c.kind === 'shop') { const id = c.id; if (S.trips.some(x => x.bills.some(y => y.shopId === id))) shop(id).deleted = true; else { S.shops = S.shops.filter(x => x.id !== id); S.ledger = S.ledger.filter(x => x.shopId !== id); }
@@ -421,7 +425,8 @@ document.addEventListener('click', e => {
     render(); return; }
   if (b.id === 'addshop') { const name = document.getElementById('ns-name').value.trim(); if (!name) { document.getElementById('nserr').textContent = 'Type the shop name.'; return; }
     if (liveShops().some(s => s.name.toLowerCase() === name.toLowerCase())) { document.getElementById('nserr').textContent = 'A shop with this name already exists.'; return; }
-    const id = 's' + Date.now(); S.shops.push({id, name, area: document.getElementById('ns-area').value.trim()}); S.ledger.push({shopId: id, amount: P(num(document.getElementById('ns-dues').value)), kind: 'Old dues when added', date: today}); ui.addshopbox = true; render(); document.getElementById('ns-name').focus(); return; }
+    const phone = cleanPhone(document.getElementById('ns-phone').value); if (!phoneOk(phone)) { document.getElementById('nserr').textContent = 'The contact number should be 10 digits.'; return; }
+    const id = 's' + Date.now(); S.shops.push({id, name, area: document.getElementById('ns-area').value.trim(), phone}); S.ledger.push({shopId: id, amount: P(num(document.getElementById('ns-dues').value)), kind: 'Old dues when added', date: today}); ui.addshopbox = true; render(); document.getElementById('ns-name').focus(); return; }
   if (d.delprod) { const id = d.delprod, t0 = trip();
     if (!t0.closed && loadedQty(t0, id) > 0) { ui.armed = null; render(); document.getElementById('perr').textContent = pName(id) + ' is in the van today. Delete it after closing the day.'; return; }
     ui.confirm = {kind: 'prod', id, title: 'Delete ' + pName(id) + '?', note: 'It will be removed from the product list. Old bills keep this item.'}; render(); return; }
