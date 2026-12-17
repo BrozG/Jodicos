@@ -105,7 +105,7 @@ const nice = d => new Date(d + 'T00:00').toLocaleDateString('en-IN', {weekday: '
 const num = v => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : 0; };
 const int = v => Math.floor(num(v));
 let S, draft = null;
-const ui = {sheet: null, shop: null, day: today, math: false, armed: null};
+const ui = {sheet: null, confirm: null, shop: null, day: today, math: false, armed: null};
 const blank = () => { S = {products: [], shops: [], ledger: [], vans: [{id: 'v1', vehicle: '2022', driver: '', supplier: ''}], trips: [], n: 1}; };
 try { S = JSON.parse(localStorage.getItem(KEY)); } catch {}
 if (!S || !S.vans) blank();
@@ -170,7 +170,15 @@ function receiptLines(b) {
 const receiptHTML = b => '<div class="receipt">' + receiptLines(b).map(([k, a, z]) => k === 'hr' ? '<hr>' : k === 'c' ? `<div class="c">${esc(a)}</div>` : k === 'm' ? `<div>${esc(a)}</div>` :
   `<div class="l"><span>${k === 'b' ? '<b>' + esc(a) + '</b>' : esc(a)}</span><span>${k === 'b' ? '<b>' + esc(z) + '</b>' : esc(z)}</span></div>`).join('') + (b.shot ? `<img src="${esc(b.shot)}" alt="GPay screenshot" style="width:100%;margin-top:8px">` : '') + '</div>';
 const receiptText = b => receiptLines(b).map(([k, a, z]) => k === 'hr' ? '------------------' : z ? a + ': ' + z : a).join('\n');
+function confirmHTML() {
+  const c = ui.confirm;
+  return `<div class="sheet" data-close="1"><div class="box" role="dialog" aria-label="${esc(c.title)}"><h1 style="font-size:26px">${esc(c.title)}</h1><p class="mute">${esc(c.note)}</p>
+  <label for="confirmtxt"><span>Type <b>confirm</b> to delete</span><input id="confirmtxt" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
+  <div class="two"><button type="button" class="warn" id="confirmdel" disabled>Delete</button><button type="button" data-close="1">Cancel</button></div></div></div>`;
+}
+const confirmed = () => (document.getElementById('confirmtxt')?.value || '').trim().toLowerCase() === 'confirm';
 function sheetHTML() {
+  if (ui.confirm) return confirmHTML();
   const b = S.trips.flatMap(t => t.bills).find(x => x.no === ui.sheet); if (!b) return '';
   return `<div class="sheet" data-close="1"><div class="box" role="dialog" aria-label="Bill ${b.no}">${receiptHTML(b)}<div class="two"><button type="button" class="main" id="share">Send on WhatsApp</button><button type="button" data-close="1">Done</button></div><p class="hint" id="sharemsg"></p></div></div>`;
 }
@@ -268,7 +276,7 @@ function shopsScreen() {
     <div class="result"><span class="mute">Dues now</span><div class="big ${dues(s.id) > 0 ? 'bad' : ''}">${rs(dues(s.id))}</div></div>
     <h2>Change dues</h2><label for="adj">Amount ₹<input id="adj" inputmode="decimal" placeholder="0"></label><div class="two"><button type="button" data-adj="1">Add to dues</button><button type="button" data-adj="-1">Take off dues</button></div>
     <h2>History</h2><div class="list">${hist.map(e => `<div class="row"><span class="grow">${esc(e.kind)}<span class="mute" style="display:block">${nice(e.date)}</span></span><span class="n">${rs(e.amount)}</span></div>`).join('') || '<p class="mute">Nothing yet.</p>'}</div>
-    <button type="button" class="warn wide" id="delshop" style="margin-top:24px">${ui.armed === 'del' ? 'Tap again to delete ' + esc(s.name) : 'Delete shop'}</button><p class="hint">${dues(s.id) ? 'This shop still has ' + rs(dues(s.id)) + ' dues. ' : ''}Old bills stay in the records.</p>`;
+    <button type="button" class="warn wide" id="delshop" style="margin-top:24px">Delete shop</button><p class="hint">${dues(s.id) ? 'This shop still has ' + rs(dues(s.id)) + ' dues. ' : ''}Old bills stay in the records.</p>`;
   }
   const total = liveShops().reduce((a, s) => a + dues(s.id), 0);
   return `<div class="row" style="border:0;padding:0"><span class="grow"><h1>Shops</h1><span class="mute">All shops owe ${rs(total)}</span></span></div>
@@ -302,7 +310,7 @@ function setupScreen() {
   const v = van();
   let h = `<h1>Setup</h1><h2>Van</h2><div class="two"><label for="van-vehicle">Vehicle number<input id="van-vehicle" data-vank="vehicle" value="${esc(v.vehicle)}"></label><label for="van-driver">Driver<input id="van-driver" data-vank="driver" value="${esc(v.driver)}"></label></div><label for="van-supplier">Supplier<input id="van-supplier" data-vank="supplier" value="${esc(v.supplier)}"></label>
   <h2>Products and rates</h2><p class="hint">A new rate is used from the next load. Old bills keep their rate.</p><div class="list">` +
-  (liveProducts().map(p => `<div class="row" style="flex-wrap:wrap"><span class="grow"><b>${esc(p.name)}</b></span><label style="margin:0;display:flex;align-items:center;gap:6px;font-weight:400" for="rate-${p.id}">₹<input style="width:96px;text-align:right" inputmode="decimal" id="rate-${p.id}" data-rate="${p.id}" value="${p.rate / 100}"></label><button type="button" class="warn" data-delprod="${p.id}" style="min-width:84px">${ui.armed === 'p' + p.id ? 'Tap again' : 'Delete'}</button>${ui.armed === 'p' + p.id ? '<span class="hint" style="flex-basis:100%">Old bills keep this item. Tap again to delete.</span>' : ''}</div>`).join('') || '<p class="mute empty">No products yet.</p>') +
+  (liveProducts().map(p => `<div class="row" style="flex-wrap:wrap"><span class="grow"><b>${esc(p.name)}</b></span><label style="margin:0;display:flex;align-items:center;gap:6px;font-weight:400" for="rate-${p.id}">₹<input style="width:96px;text-align:right" inputmode="decimal" id="rate-${p.id}" data-rate="${p.id}" value="${p.rate / 100}"></label><button type="button" class="warn" data-delprod="${p.id}" style="min-width:84px">Delete</button></div>`).join('') || '<p class="mute empty">No products yet.</p>') +
   `</div><p class="err" id="perr"></p><details id="addprodbox" ${!liveProducts().length || ui.addprodbox ? 'open' : ''}><summary>+ Add a product</summary><div class="two"><label for="np-name">Name<input id="np-name" autocomplete="off"></label><label for="np-rate">Rate ₹<input id="np-rate" inputmode="decimal"></label></div><p class="err" id="nperr"></p><button type="button" class="main wide" id="addprod">Add product</button></details>
   <h2>Backup</h2><p class="hint">Everything is saved only on this phone. If the browser data is cleared, it is gone. Save a backup every evening.</p>
   <div class="two"><button type="button" id="backup">Save backup</button><label for="restore" class="btn" style="margin:0">Load backup<input id="restore" type="file" accept="application/json,.json" hidden></label></div><p class="err" id="bkerr"></p>
@@ -313,7 +321,7 @@ function setupScreen() {
     const billOk = S.trips.every(t => t.bills.every(b => b.result.duesAfter === b.result.duesBefore + b.result.total - b.result.paid));
     h += `<p class="${pass === res.length && live && billOk ? 'ok' : 'bad'}" style="margin-top:10px">${pass} of ${res.length} tests pass. Saved days ${live ? 'add up' : 'do NOT add up'}. Saved bills ${billOk ? 'add up' : 'do NOT add up'}.</p><div class="list">${res.map(r => `<div class="row"><span class="grow">${esc(r.name)}${r.detail ? `<span class="mute" style="display:block">${esc(r.detail)}</span>` : ''}</span><span class="${r.pass ? 'ok' : 'bad'}">${r.pass ? 'Pass' : 'Fail'}</span></div>`).join('')}</div>`;
   }
-  h += `<h2>Start over</h2><button type="button" class="warn wide" id="wipe">${ui.armed === 'wipe' ? 'Tap again to delete everything' : 'Delete all data'}</button>`;
+  h += `<h2>Start over</h2><button type="button" class="warn wide" id="wipe">Delete all data</button>`;
   return h;
 }
 
@@ -328,7 +336,8 @@ function render() {
     : `<div><h1>Jodicos</h1><small>${esc(vanLabel())} · ${nice(today)}${van().driver ? ' · ' + esc(van().driver) : ''}</small></div>`;
   app.innerHTML = screen();
   document.getElementById('bottom').innerHTML = task ? barFn() : tabs(['today', 'shops', 'report', 'setup'].includes(r) ? r : 'today');
-  document.getElementById('sheet').innerHTML = ui.sheet ? sheetHTML() : '';
+  document.getElementById('sheet').innerHTML = ui.sheet || ui.confirm ? sheetHTML() : '';
+  if (ui.confirm) document.getElementById('confirmtxt')?.focus();
   if (r === 'close') { const b = document.getElementById('bal'); if (b) b.innerHTML = balHTML(); }
   store();
 }
@@ -353,6 +362,7 @@ function setK(k, v) { const [a, pid] = k.split(':'), t = trip(); v = int(v);
 document.addEventListener('input', e => {
   const el = e.target, d = el.dataset, t = trip();
   if (d.set) { setK(d.set, el.value); light(); return; }
+  if (el.id === 'confirmtxt') { document.getElementById('confirmdel').disabled = !confirmed(); return; }
   if (el.id === 'find') { const q = el.value.toLowerCase().trim(); if (draft) draft.q = el.value; for (const r of document.querySelectorAll('.shoprow')) r.hidden = q && !r.dataset.name.includes(q); return; }
   if (el.id === 'disc') { draft.disc = Math.min(100, num(el.value)); for (const c of document.querySelectorAll('[data-disc]')) c.setAttribute('aria-pressed', 'false'); light(); return; }
   if (el.id === 'cash' || el.id === 'gpay') { draft[el.id] = num(el.value); light(); return; }
@@ -370,10 +380,10 @@ document.addEventListener('change', e => {
   if (el.id === 'restore' && el.files[0]) { const r = new FileReader(); r.onload = () => { try { const x = JSON.parse(r.result); if (!x.vans || !x.ledger || !x.trips) throw 0; S = x; draft = null; render(); document.getElementById('bkerr').textContent = 'Backup loaded.'; } catch { document.getElementById('bkerr').textContent = 'That file is not a Jodicos backup.'; } }; r.readAsText(el.files[0]); }
 });
 document.addEventListener('click', e => {
-  if (e.target.dataset?.close) { ui.sheet = null; render(); return; }
+  if (e.target.dataset?.close) { ui.sheet = null; ui.confirm = null; render(); return; }
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset, t = trip();
-  if (ui.armed && !['closeday', 'delshop', 'wipe', 'save'].includes(b.id) && !d.delprod) ui.armed = null;
+  if (ui.armed && !['closeday', 'save'].includes(b.id)) ui.armed = null;
   if (d.inc || d.dec) { const k = d.inc || d.dec; setK(k, getK(k) + (d.inc ? 1 : -1)); render(); return; }
   if (d.bill) { ui.sheet = d.bill; render(); return; }
   if (d.pick) { draft.shopId = d.pick; draft.step = 2; render(); window.scrollTo(0, 0); return; }
@@ -397,18 +407,20 @@ document.addEventListener('click', e => {
     t.closed = true; ui.armed = null; location.hash = '#today'; render(); return; }
   if (d.open !== undefined) { ui.shop = d.open || null; render(); window.scrollTo(0, 0); return; }
   if (d.adj) { const amt = P(num(document.getElementById('adj').value)); if (!amt) return; S.ledger.push({shopId: ui.shop, amount: amt * Number(d.adj), kind: d.adj === '1' ? 'Added by admin' : 'Taken off by admin', date: today}); render(); return; }
-  if (b.id === 'delshop') { if (ui.armed !== 'del') { ui.armed = 'del'; render(); return; }
-    const id = ui.shop; if (S.trips.some(x => x.bills.some(y => y.shopId === id))) shop(id).deleted = true; else { S.shops = S.shops.filter(x => x.id !== id); S.ledger = S.ledger.filter(x => x.shopId !== id); }
-    if (draft?.shopId === id) newDraft(); ui.shop = null; ui.armed = null; render(); return; }
+  if (b.id === 'delshop') { const sh = shop(ui.shop); ui.confirm = {kind: 'shop', id: sh.id, title: 'Delete ' + sh.name + '?', note: (dues(sh.id) ? 'This shop still has ' + rs(dues(sh.id)) + ' dues. ' : '') + 'Old bills stay in the records.'}; render(); return; }
+  if (b.id === 'confirmdel') { if (!confirmed()) return; const c = ui.confirm; ui.confirm = null;
+    if (c.kind === 'shop') { const id = c.id; if (S.trips.some(x => x.bills.some(y => y.shopId === id))) shop(id).deleted = true; else { S.shops = S.shops.filter(x => x.id !== id); S.ledger = S.ledger.filter(x => x.shopId !== id); }
+      if (draft?.shopId === id) newDraft(); ui.shop = null; }
+    if (c.kind === 'prod') { const id = c.id, used = S.trips.some(x => x.load[id] || x.returned[id] !== undefined || x.bills.some(y => y.lines.some(l => l.pid === id) || y.damaged.some(l => l.pid === id)));
+      if (used) prod(id).deleted = true; else S.products = S.products.filter(p => p.id !== id); }
+    if (c.kind === 'wipe') { blank(); draft = null; }
+    render(); return; }
   if (b.id === 'addshop') { const name = document.getElementById('ns-name').value.trim(); if (!name) { document.getElementById('nserr').textContent = 'Type the shop name.'; return; }
     if (liveShops().some(s => s.name.toLowerCase() === name.toLowerCase())) { document.getElementById('nserr').textContent = 'A shop with this name already exists.'; return; }
     const id = 's' + Date.now(); S.shops.push({id, name, area: document.getElementById('ns-area').value.trim()}); S.ledger.push({shopId: id, amount: P(num(document.getElementById('ns-dues').value)), kind: 'Old dues when added', date: today}); ui.addshopbox = true; render(); document.getElementById('ns-name').focus(); return; }
   if (d.delprod) { const id = d.delprod, t0 = trip();
     if (!t0.closed && loadedQty(t0, id) > 0) { ui.armed = null; render(); document.getElementById('perr').textContent = pName(id) + ' is in the van today. Delete it after closing the day.'; return; }
-    if (ui.armed !== 'p' + id) { ui.armed = 'p' + id; render(); return; }
-    const used = S.trips.some(x => x.load[id] || x.returned[id] !== undefined || x.bills.some(y => y.lines.some(l => l.pid === id) || y.damaged.some(l => l.pid === id)));
-    if (used) prod(id).deleted = true; else S.products = S.products.filter(p => p.id !== id);
-    ui.armed = null; render(); return; }
+    ui.confirm = {kind: 'prod', id, title: 'Delete ' + pName(id) + '?', note: 'It will be removed from the product list. Old bills keep this item.'}; render(); return; }
   if (b.id === 'addprod') { const name = document.getElementById('np-name').value.trim(), rate = num(document.getElementById('np-rate').value), err = document.getElementById('nperr');
     if (!name || !rate) { err.textContent = 'Type the name and the rate.'; return; }
     if (liveProducts().some(p => p.name.toLowerCase() === name.toLowerCase())) { err.textContent = 'This product already exists.'; return; }
@@ -416,7 +428,7 @@ document.addEventListener('click', e => {
   if (d.day) { ui.day = d.day; render(); return; }
   if (b.id === 'math') { ui.math = !ui.math; render(); return; }
   if (b.id === 'backup') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], {type: 'application/json'})); a.download = 'jodicos-backup-' + today + '.json'; a.click(); return; }
-  if (b.id === 'wipe') { if (ui.armed !== 'wipe') { ui.armed = 'wipe'; render(); return; } blank(); draft = null; ui.armed = null; render(); return; }
+  if (b.id === 'wipe') { ui.confirm = {kind: 'wipe', title: 'Delete all data?', note: 'All products, shops, dues, bills and days on this phone will be deleted. Save a backup first if you may need it.'}; render(); return; }
 });
 render();
 }
