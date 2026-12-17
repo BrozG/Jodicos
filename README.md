@@ -9,6 +9,7 @@ The day is three steps on the **Today** screen: **Load van** → **Make a bill**
 
 - `index.html` – the app (open it in a browser or host it)
 - `math.js` – all money math, in whole paise, plus its tests
+- `vendors.js` – the printed shop list SK/01/T/8190 (119 rows), added once on a new phone; can be deleted from Shops
 - `test.js` – run `node test.js` to check the math (same checks as **Setup → Run math checks**)
 
 ## Math

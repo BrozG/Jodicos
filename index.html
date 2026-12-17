@@ -95,6 +95,7 @@ details summary{min-height:52px;display:flex;align-items:center;font-weight:700;
 <div id="bottom"></div>
 <div id="sheet"></div>
 <script src="math.js"></script>
+<script src="vendors.js"></script>
 <script>
 {
 const P = JM.P, KEY = 'jodicos-data-1';
@@ -107,9 +108,22 @@ const num = v => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n 
 const int = v => Math.floor(num(v));
 let S, draft = null;
 const ui = {sheet: null, confirm: null, shop: null, day: today, math: false, armed: null};
-const blank = () => { S = {products: [], shops: [], ledger: [], vans: [{id: 'v1', vehicle: '2022', driver: '', supplier: ''}], trips: [], n: 1}; };
+const blank = () => { S = {products: [], shops: [], ledger: [], vans: [{id: 'v1', vehicle: '2022', driver: '', supplier: ''}], trips: [], n: 1, vendorList: 'off'}; };
 try { S = JSON.parse(localStorage.getItem(KEY)); } catch {}
-if (!S || !S.vans) blank();
+if (!S || !S.vans) { blank(); delete S.vendorList; }   // first time on this phone: the printed list is added below
+const vendorShops = () => S.shops.filter(s => s.list === VENDOR_LIST.code);
+function addVendorList() {   // adds shops from the printed list that are not in the app yet (same name and area)
+  const have = new Set(S.shops.filter(s => !s.deleted).map(s => (s.name + '|' + s.area).toLowerCase()));
+  let n = 0;
+  for (const [no, name, phone, area] of VENDOR_LIST.rows) {
+    if (have.has((name + '|' + area).toLowerCase())) continue;
+    const old = S.shops.find(s => s.id === 'vl' + no);
+    if (old) { old.deleted = false; Object.assign(old, {name, area, phone}); } else S.shops.push({id: 'vl' + no, no, name, area, phone, list: VENDOR_LIST.code});
+    n++;
+  }
+  S.vendorList = VENDOR_LIST.code; return n;
+}
+if (!S.vendorList) { addVendorList(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} }
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 
 /* ---------- data helpers (same format as before) ---------- */
@@ -129,7 +143,7 @@ const pName = id => prod(id)?.name || 'Item';
 const shop = id => S.shops.find(s => s.id === id);
 const cleanPhone = v => String(v || '').replace(/[^\d+]/g, '').slice(0, 15);
 const phoneOk = v => !v || /^\+?\d{10,13}$/.test(v);
-const liveShops = () => S.shops.filter(s => !s.deleted).sort((a, b) => a.name.localeCompare(b.name));
+const liveShops = () => S.shops.filter(s => !s.deleted).sort((a, b) => (a.no ?? 1e9) - (b.no ?? 1e9) || a.name.localeCompare(b.name));
 const van = () => S.vans[0];
 const vanLabel = () => 'Van ' + (van().vehicle || '1');
 const rateFor = (t, pid) => t.load[pid]?.rate ?? prod(pid)?.rate ?? 0;
@@ -173,6 +187,8 @@ function receiptLines(b) {
 const receiptHTML = b => '<div class="receipt">' + receiptLines(b).map(([k, a, z]) => k === 'hr' ? '<hr>' : k === 'c' ? `<div class="c">${esc(a)}</div>` : k === 'm' ? `<div>${esc(a)}</div>` :
   `<div class="l"><span>${k === 'b' ? '<b>' + esc(a) + '</b>' : esc(a)}</span><span>${k === 'b' ? '<b>' + esc(z) + '</b>' : esc(z)}</span></div>`).join('') + (b.shot ? `<img src="${esc(b.shot)}" alt="GPay screenshot" style="width:100%;margin-top:8px">` : '') + '</div>';
 const receiptText = b => receiptLines(b).map(([k, a, z]) => k === 'hr' ? '------------------' : z ? a + ': ' + z : a).join('\n');
+const waNumber = p => { const d = String(p || '').replace(/\D/g, ''); return d.length === 10 ? '91' + d : d.length === 12 && d.startsWith('91') ? d : d.length === 11 && d.startsWith('0') ? '91' + d.slice(1) : ''; };
+const waLink = b => { const n = waNumber(shop(b.shopId)?.phone); return n ? 'https://wa.me/' + n + '?text=' + encodeURIComponent(receiptText(b)) : ''; };
 function confirmHTML() {
   const c = ui.confirm;
   return `<div class="sheet" data-close="1"><div class="box" role="dialog" aria-label="${esc(c.title)}"><h1 style="font-size:26px">${esc(c.title)}</h1><p class="mute">${esc(c.note)}</p>
@@ -183,7 +199,7 @@ const confirmed = () => (document.getElementById('confirmtxt')?.value || '').tri
 function sheetHTML() {
   if (ui.confirm) return confirmHTML();
   const b = S.trips.flatMap(t => t.bills).find(x => x.no === ui.sheet); if (!b) return '';
-  return `<div class="sheet" data-close="1"><div class="box" role="dialog" aria-label="Bill ${b.no}">${receiptHTML(b)}<div class="two"><button type="button" class="main" id="share">Send on WhatsApp</button><button type="button" data-close="1">Done</button></div><p class="hint" id="sharemsg"></p></div></div>`;
+  return `<div class="sheet" data-close="1"><div class="box" role="dialog" aria-label="Bill ${b.no}">${receiptHTML(b)}${waLink(b) ? `<a class="btn main wide" href="${waLink(b)}" target="_blank" rel="noopener">Send on WhatsApp to ${esc(shop(b.shopId).phone)}</a>` : `<p class="hint">No WhatsApp number saved for ${esc(shop(b.shopId)?.name || "this shop")}. Add it on the shop page.</p>`}<div class="two" style="margin-top:10px"><button type="button" id="share">${waLink(b) ? "Share another way" : "Send on WhatsApp"}</button><button type="button" data-close="1">Done</button></div><p class="hint" id="sharemsg"></p></div></div>`;
 }
 
 /* ---------- screens ---------- */
@@ -193,7 +209,7 @@ function todayScreen() {
   if (!liveProducts().length || !liveShops().length) h += `<div class="result"><b>First, set up</b><p>${!liveProducts().length ? 'Add your products and rates in <a href="#setup">Setup</a>. ' : ''}${!liveShops().length ? 'Add your shops in <a href="#shops">Shops</a>.' : ''}</p></div>`;
   const tile = (n, href, title, sub, cls) => t.closed && n < 3 ? `<div class="tile done"><span class="no">${n}</span><div><h3>${title}</h3><p>${sub}</p></div></div>` : `<a class="tile ${cls || ''}" href="${href}"><span class="no">${n}</span><div><h3>${title}</h3><p>${sub}</p></div><span class="go" aria-hidden="true">›</span></a>`;
   h += tile(1, '#load', 'Load van', pcs ? `${pcs} pieces loaded · ${rs(st.loadValue)}` : 'Enter what goes in the van', pcs ? '' : 'now');
-  h += tile(2, '#bill', 'Make a bill', t.bills.length ? `${t.bills.length} bills · ${rs(st.billsCollected)} for bills${st.duesCollected ? ' · ' + rs(st.duesCollected) + ' old dues' : ''}` : 'At each shop', pcs && !t.closed ? 'now' : '');
+  h += tile(2, '#bill', 'Make a bill', t.bills.length ? `${t.bills.length} bill${t.bills.length === 1 ? '' : 's'} · ${rs(st.billsCollected)} for bills${st.duesCollected ? ' · ' + rs(st.duesCollected) + ' old dues' : ''}` : 'At each shop', pcs && !t.closed ? 'now' : '');
   h += t.closed ? `<a class="tile" href="#close"><span class="no">3</span><div><h3>Day closed</h3><p class="${st.diff < 0 ? 'bad' : 'ok'}">${st.diff === 0 ? 'Cash and GPay match' : st.diff < 0 ? 'Short by ' + rs(-st.diff) : 'Extra ' + rs(st.diff)}</p></div><span class="go">›</span></a>`
                 : tile(3, '#close', 'Close day', 'Count unsold goods and money');
   h += `<h2>Bills today</h2>` + (t.bills.length ? '<div class="list">' + t.bills.slice().reverse().map(b => `<button type="button" class="row" data-bill="${b.no}"><span class="grow"><b>${esc(shop(b.shopId)?.name)}</b><span class="mute">${b.time} · paid ${rs(b.result.paid - b.result.duesPaid)}${b.result.duesPaid ? ' + old dues ' + rs(b.result.duesPaid) : ''}</span></span><span class="n">${rs(b.result.total)}</span></button>`).join('') + '</div>' : '<p class="mute empty">No bills yet. Tap “Make a bill” at the first shop.</p>');
@@ -286,7 +302,8 @@ function shopsScreen() {
   return `<div class="row" style="border:0;padding:0"><span class="grow"><h1>Shops</h1><span class="mute">All shops owe ${rs(total)}</span></span></div>
   <details id="addshopbox" ${!liveShops().length || ui.addshopbox ? 'open' : ''}><summary>+ Add a shop</summary><label for="ns-name">Shop name<input id="ns-name" autocomplete="off"></label><label for="ns-area">Area<input id="ns-area" autocomplete="off"></label><label for="ns-phone">Contact number (optional)<input id="ns-phone" type="tel" inputmode="tel" autocomplete="off" placeholder="10-digit mobile number"></label><label for="ns-dues">Old dues ₹ (if any)<input id="ns-dues" inputmode="decimal" placeholder="0"></label><p class="err" id="nserr"></p><button type="button" class="main wide" id="addshop">Add shop</button></details>
   <input id="find" placeholder="Search shop name" aria-label="Search shop name" style="margin-top:8px" autocomplete="off"><div class="list" style="margin-top:10px">` +
-  (liveShops().map(s => `<button type="button" class="row shoprow" data-open="${s.id}" data-name="${esc((s.name + ' ' + s.area + ' ' + (s.phone || '')).toLowerCase())}"><span class="grow"><b>${esc(s.name)}</b><span class="mute">${esc([s.area, s.phone].filter(Boolean).join(' · '))}</span></span><span class="n ${dues(s.id) > 0 ? 'bad' : 'mute'}">${rs(dues(s.id))}</span></button>`).join('') || '<p class="mute empty">No shops yet.</p>') + '</div>';
+  (liveShops().map(s => `<button type="button" class="row shoprow" data-open="${s.id}" data-name="${esc((s.name + ' ' + s.area + ' ' + (s.phone || '')).toLowerCase())}"><span class="grow"><b>${esc(s.name)}</b><span class="mute">${esc([s.area, s.phone].filter(Boolean).join(' · '))}</span></span><span class="n ${dues(s.id) > 0 ? 'bad' : 'mute'}">${rs(dues(s.id))}</span></button>`).join('') || '<p class="mute empty">No shops yet.</p>') + '</div>' +
+  `<h2>Printed shop list (${VENDOR_LIST.code})</h2>` + (vendorShops().some(s => !s.deleted) ? `<p class="hint">${vendorShops().filter(s => !s.deleted).length} shops from the printed list are in the app.</p><button type="button" class="warn wide" id="delvendors">Delete all shops from the printed list</button>` : `<p class="hint">The printed list is not in the app.</p><button type="button" class="wide" id="addvendors">Add the ${VENDOR_LIST.rows.length} shops from the printed list</button>`);
 }
 
 function reportScreen() {
@@ -415,6 +432,8 @@ document.addEventListener('click', e => {
   if (d.open !== undefined) { ui.shop = d.open || null; render(); window.scrollTo(0, 0); return; }
   if (d.adj) { const amt = P(num(document.getElementById('adj').value)); if (!amt) return; S.ledger.push({shopId: ui.shop, amount: amt * Number(d.adj), kind: d.adj === '1' ? 'Added by admin' : 'Taken off by admin', date: today}); render(); return; }
   if (b.id === 'savephone') { const v = cleanPhone(document.getElementById('shopphone').value); if (!phoneOk(v)) { document.getElementById('pherr').textContent = 'The contact number should be 10 digits.'; return; } shop(ui.shop).phone = v; render(); return; }
+  if (b.id === 'delvendors') { const n = vendorShops().filter(s => !s.deleted).length; ui.confirm = {kind: 'vendors', title: 'Delete ' + n + ' shops?', note: 'All shops from the printed list ' + VENDOR_LIST.code + ' will be removed. Shops you added yourself stay. Old bills stay in the records.'}; render(); return; }
+  if (b.id === 'addvendors') { addVendorList(); render(); return; }
   if (b.id === 'delshop') { const sh = shop(ui.shop); ui.confirm = {kind: 'shop', id: sh.id, title: 'Delete ' + sh.name + '?', note: (dues(sh.id) ? 'This shop still has ' + rs(dues(sh.id)) + ' dues. ' : '') + 'Old bills stay in the records.'}; render(); return; }
   if (b.id === 'confirmdel') { if (!confirmed()) return; const c = ui.confirm; ui.confirm = null;
     if (c.kind === 'shop') { const id = c.id; if (S.trips.some(x => x.bills.some(y => y.shopId === id))) shop(id).deleted = true; else { S.shops = S.shops.filter(x => x.id !== id); S.ledger = S.ledger.filter(x => x.shopId !== id); }
@@ -422,9 +441,13 @@ document.addEventListener('click', e => {
     if (c.kind === 'prod') { const id = c.id, used = S.trips.some(x => x.load[id] || x.returned[id] !== undefined || x.bills.some(y => y.lines.some(l => l.pid === id) || y.damaged.some(l => l.pid === id)));
       if (used) prod(id).deleted = true; else S.products = S.products.filter(p => p.id !== id); }
     if (c.kind === 'wipe') { blank(); draft = null; }
+    if (c.kind === 'vendors') { const used = new Set(S.trips.flatMap(x => x.bills.map(y => y.shopId)));
+      for (const sh of vendorShops()) { if (used.has(sh.id) || dues(sh.id)) sh.deleted = true; }
+      S.shops = S.shops.filter(sh => sh.list !== VENDOR_LIST.code || sh.deleted); S.ledger = S.ledger.filter(e => shop(e.shopId)); if (draft && !shop(draft.shopId)) newDraft(); }
     render(); return; }
   if (b.id === 'addshop') { const name = document.getElementById('ns-name').value.trim(); if (!name) { document.getElementById('nserr').textContent = 'Type the shop name.'; return; }
-    if (liveShops().some(s => s.name.toLowerCase() === name.toLowerCase())) { document.getElementById('nserr').textContent = 'A shop with this name already exists.'; return; }
+    const area0 = document.getElementById('ns-area').value.trim();
+    if (liveShops().some(s => s.name.toLowerCase() === name.toLowerCase() && s.area.toLowerCase() === area0.toLowerCase())) { document.getElementById('nserr').textContent = 'A shop with this name already exists in ' + (area0 || 'this area') + '.'; return; }
     const phone = cleanPhone(document.getElementById('ns-phone').value); if (!phoneOk(phone)) { document.getElementById('nserr').textContent = 'The contact number should be 10 digits.'; return; }
     const id = 's' + Date.now(); S.shops.push({id, name, area: document.getElementById('ns-area').value.trim(), phone}); S.ledger.push({shopId: id, amount: P(num(document.getElementById('ns-dues').value)), kind: 'Old dues when added', date: today}); ui.addshopbox = true; render(); document.getElementById('ns-name').focus(); return; }
   if (d.delprod) { const id = d.delprod, t0 = trip();
