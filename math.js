@@ -69,6 +69,18 @@ const JM = (() => {
     };
   }
 
+
+  // Match each GPay payment the driver saw on the phone to a bill.
+  // received: [paise]; bills: [{no, gpay, unpaid}] (unpaid = bill left as dues, paid later by GPay counts as forDues).
+  function matchGpay(received = [], bills = []) {
+    const left = received.map(a => a);
+    const take = amt => { const k = left.indexOf(amt); if (k < 0) return false; left.splice(k, 1); return true; };
+    const matched = [], missing = [], forDues = [];
+    for (const b of bills) if (b.gpay > 0) (take(b.gpay) ? matched : missing).push({ amount: b.gpay, no: b.no });
+    for (const b of bills) if (b.unpaid > 0 && take(b.unpaid)) forDues.push({ amount: b.unpaid, no: b.no });
+    return { matched, missing, forDues, extra: left, ok: !missing.length && !left.length };
+  }
+
   // ---------- tests (run in node and in the page) ----------
   function runTests() {
     const out = [];
@@ -157,6 +169,15 @@ const JM = (() => {
       const x = bill({ lines: [{ pid: 'bread', qty: 1, rate: R.bread }], duesBefore: P(100), cash: P(200) });
       eq(x.duesAfter, P(-60), 'dues'); eq(x.advance, P(60), 'advance');
     });
+    t('GPay check: every payment on the phone must match a bill', () => {
+      const bills = [{ no: 'J1', gpay: P(489) }, { no: 'J2', gpay: P(714) }, { no: 'J3', gpay: 0, unpaid: P(1040) }];
+      const m = matchGpay([P(489), P(768), P(1040)], bills);
+      if (m.ok) throw new Error('should not be ok');
+      eq(m.matched.length, 1, 'matched'); eq(m.missing[0].amount, P(714), 'bill not found');
+      eq(m.extra[0], P(768), 'payment with no bill'); eq(m.forDues[0].amount, P(1040), 'unpaid bill paid by GPay');
+      if (!matchGpay([P(489), P(714)], bills.slice(0, 2)).ok) throw new Error('exact list should be ok');
+      return '₹768 has no bill; bill J2 ₹714 not on the phone';
+    });
     t('Dues ledger: opening, admin add/remove, bills', () => {
       const L = [{ shopId: 's', amount: P(10000) }, { shopId: 's', amount: P(500) }, { shopId: 's', amount: P(-200) },
                  { shopId: 'o', amount: P(999) }, { shopId: 's', amount: P(1330) }];
@@ -194,6 +215,6 @@ const JM = (() => {
     return out;
   }
 
-  return { P, roundRupee, bill, settle, duesOf, runTests };
+  return { P, roundRupee, bill, settle, duesOf, matchGpay, runTests };
 })();
 if (typeof module !== 'undefined') module.exports = JM;
