@@ -14,7 +14,7 @@
    COLOUR white ground, crust brown, butter yellow for money, red only for deficit
    TYPE Atkinson Hyperlegible for reading, Barlow Semi Condensed for numbers
    LAYOUT one phone column; tasks open full screen with a back link and one big action at the bottom */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#17110c);--ink:light-dark(#221a14,#f3ebe2);--mute:light-dark(#6e6156,#b6a89a);--crust:light-dark(#6b3a1a,#e0a458);--on:light-dark(#ffffff,#1b120a);--butter:light-dark(#fbe7a6,#3b2d14);--soft:light-dark(#fbf6ee,#211912);--line:light-dark(#eadfce,#3a2e24);--red:light-dark(#c62e1a,#ff8065);--blue:light-dark(#1e5fa8,#86b9f0)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#17110c);--ink:light-dark(#221a14,#f3ebe2);--mute:light-dark(#6e6156,#b6a89a);--crust:light-dark(#6b3a1a,#e0a458);--on:light-dark(#ffffff,#1b120a);--butter:light-dark(#fbe7a6,#3b2d14);--soft:light-dark(#fbf6ee,#211912);--line:light-dark(#eadfce,#3a2e24);--red:light-dark(#c62e1a,#ff8065);--blue:light-dark(#1e5fa8,#86b9f0);--orange:light-dark(#d9822b,#f0a35e);--gold:light-dark(#d4a400,#e8c35a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -84,6 +84,21 @@ nav.tabs svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2
 .receipt{background:#fffdf7;color:#1a1a1a;max-width:330px;margin:4px auto 14px;padding:16px;font:15px/1.45 "Courier New",monospace;border:1px dashed #bbb}
 .receipt .c{text-align:center}.receipt hr{border:0;border-top:1px dashed #999;margin:8px 0}
 .receipt .l{display:flex;justify-content:space-between;gap:8px}.receipt .l span:last-child{white-space:nowrap}
+.stack{display:flex;height:16px;border-radius:4px;overflow:hidden;background:var(--line);margin:6px 0 4px}
+.stack i{display:block;height:100%}
+.k-sold{background:var(--crust)}.k-dmg{background:var(--orange)}.k-off{background:var(--gold)}.k-back{background:var(--blue)}.k-van{background:var(--mute)}.k-miss{background:var(--red)}
+.dot{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:var(--mute);margin:4px 0 8px}
+.items .item{padding:10px 0;border-bottom:1px solid var(--line)}
+.items .item .l{display:flex;justify-content:space-between;gap:8px}
+.items .item .mute,.row .grow .mute{display:block;font-size:15px}
+.scroll{overflow-x:auto}
+.tbl{width:100%;border-collapse:collapse;font-size:16px}
+.tbl th,.tbl td{padding:8px 5px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.tbl th{font-size:14px;color:var(--mute)}
+.tbl th:first-child,.tbl td:first-child{text-align:left;white-space:normal}
+.tbl td.n{font-size:18px}
+.tbl tfoot td{font-weight:700;border-bottom:0}
 .bars div{display:grid;grid-template-columns:7.5em minmax(0,1fr) auto;gap:8px;align-items:center;margin:8px 0}
 .bars i{display:block;height:14px;background:var(--crust);border-radius:3px}
 .bars span:last-child{text-align:right;white-space:nowrap}
@@ -331,21 +346,67 @@ function reportScreen() {
   const t = trip(ui.day), i = dates.indexOf(ui.day);
   let h = `<div class="row" style="border:0;padding:0"><button type="button" data-day="${dates[i - 1] || ''}" ${i > 0 ? '' : 'disabled'} aria-label="Earlier day">‹</button><h1 class="grow" style="text-align:center">${nice(ui.day)}</h1><button type="button" data-day="${dates[i + 1] || ''}" ${i >= 0 && i < dates.length - 1 ? '' : 'disabled'} aria-label="Later day">›</button></div>`;
   if (!t || (!t.bills.length && !loadedIds(t).length)) return h + '<p class="empty mute">Nothing recorded for this day yet.</p>';
-  const st = settleTrip(t);
-  h += `<div class="result"><span class="mute">${t.closed ? (st.diff === 0 ? 'Money matched' : st.diff < 0 ? 'Money short' : 'Extra money') : 'Van still on route'}</span><div class="big ${t.closed && st.diff < 0 ? 'bad' : ''}">${t.closed ? rs(Math.abs(st.diff)) : rs(st.expected)}</div>${t.closed ? '' : '<p class="mute">collected so far</p>'}</div>
-  <div class="sum"><div><span>Loaded</span><span>${rs(st.loadValue)}</span></div><div><span>Sold (${t.bills.length} bills)</span><span>${rs(st.soldBilled)}</span></div>${st.goods.some(g => g.damagedIn) ? `<div><span>Damaged exchanged (${st.goods.reduce((a, g) => a + g.damagedIn, 0)} pcs, not taken from bill)</span><span>${rs(st.exchangeValue + st.damageCredit)}</span></div>` : ''}${st.goods.some(g => g.offered) ? `<div><span>Offer given (${st.goods.reduce((a, g) => a + g.offered, 0)} pcs, free)</span><span>${rs(st.offerValue)}</span></div>` : ''}<div><span>Unsold back</span><span>${rs(st.returnValue)}</span></div>${st.discount ? `<div><span>Discounts (old bills)</span><span>${rs(st.discount)}</span></div>` : ''}</div>
-  <h2>Money collected</h2><div class="sum"><div><span>For today's bills</span><span>${rs(st.billsCollected)}</span></div><div><span>Old dues collected</span><span>${rs(st.duesCollected)}</span></div><div class="key"><span>Total collected</span><span>${rs(st.expected)}</span></div></div>
-  <div class="sum"><div><span>Paid by cash</span><span>${rs(st.expectedCash)}</span></div><div><span>Paid by GPay</span><span>${rs(st.expectedGpay)}</span></div></div>
-  <h2>Dues</h2><div class="sum"><div><span>New dues today (bills not paid)</span><span>${rs(st.newDues)}</span></div><div><span>Old dues collected</span><span>${rs(st.duesCollected)}</span></div></div>`;
-  const bars = (obj, f, lab) => { const e = Object.entries(obj).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 6), m = Math.max(1, ...e.map(x => x[1]));
-    return e.map(([k, v]) => `<div><span>${esc(lab(k))}</span><i style="width:${v / m * 100}%"></i><span>${f(v, k)}</span></div>`).join('') || '<p class="mute">None.</p>'; };
+  const st = settleTrip(t), pcs = (f, gs = st.goods) => gs.reduce((a, g) => a + f(g), 0);
+  const counted = g => t.returned[g.pid] !== undefined;
+  // per item: where the loaded pieces went. Before the unsold count, what is left is "still in van".
+  const parts = g => { const inVan = g.loaded - g.sold - g.exchanged - g.offered;
+    return counted(g) ? {sold: g.sold, dmg: g.exchanged, off: g.offered, back: g.returned, miss: Math.max(0, g.missing), van: 0, extra: Math.max(0, -g.missing)}
+                      : {sold: g.sold, dmg: g.exchanged, off: g.offered, back: 0, miss: 0, van: Math.max(0, inVan), extra: Math.max(0, -inVan)}; };
+  const KEYS = [['sold', 'Sold'], ['dmg', 'Damaged swap'], ['off', 'Offer'], ['back', 'Unsold back'], ['van', 'Still in van'], ['miss', 'Missing']];
+  const stack = (p, of) => `<div class="stack" role="img" aria-label="${KEYS.filter(([k]) => p[k]).map(([k, n]) => n + ' ' + p[k]).join(', ')}">${KEYS.map(([k]) => p[k] ? `<i class="k-${k}" style="width:${p[k] / of * 100}%"></i>` : '').join('')}</div>`;
+  const goods = st.goods.filter(g => g.loaded || g.sold || g.returned);
+
+  const missPcs = pcs(g => parts(g).miss), missVal = pcs(g => parts(g).miss * g.rate), extraPcs = pcs(g => parts(g).extra);
+  h += `<p class="mute" style="text-align:center">${esc(vanLabel())}${van().driver ? ' · ' + esc(van().driver) : ''} · ${t.bills.length} bills · ${new Set(t.bills.map(b => b.shopId)).size} shops</p>`;
+  h += `<div class="result"><span class="mute">${t.closed ? (st.diff === 0 ? 'Money matched' : st.diff < 0 ? 'Money short' : 'Extra money') : 'Van still on route'}</span><div class="big ${t.closed && st.diff < 0 ? 'bad' : ''}">${t.closed ? rs(Math.abs(st.diff)) : rs(st.expected)}</div>${t.closed ? (st.goodsOk ? '<p class="ok">All goods counted correctly</p>' : [missPcs && `<p class="bad">${missPcs} pcs missing · ${rs(missVal)}</p>`, extraPcs && `<p class="bad">${extraPcs} pcs counted more than loaded</p>`].filter(Boolean).join('')) : '<p class="mute">collected so far</p>'}</div>`;
+
+  // 1. where all the goods went
+  const all = {}; for (const [k] of KEYS) all[k] = pcs(g => parts(g)[k]);
+  const allV = {sold: pcs(g => g.sold * g.rate), dmg: st.exchangeValue, off: st.offerValue, back: st.returnValue, van: pcs(g => parts(g).van * g.rate), miss: pcs(g => parts(g).miss * g.rate)};
+  const loadedPcs = pcs(g => g.loaded), allOf = Math.max(loadedPcs, KEYS.reduce((a, [k]) => a + all[k], 0)) || 1;
+  h += `<h2>Where the goods went</h2><p class="mute">${loadedPcs} pieces loaded · ${rs(st.loadValue)}</p>${stack(all, allOf)}
+  <div class="sum">${KEYS.filter(([k]) => all[k] || k === 'sold' || k === 'back' && t.closed).map(([k, n]) => `<div><span><i class="dot k-${k}"></i>${n}</span><span>${all[k]} pcs · ${rs(allV[k])}</span></div>`).join('')}${extraPcs ? `<div><span class="bad">Counted more than loaded</span><span class="bad">${extraPcs} pcs</span></div>` : ''}</div>`;
+
+  // 2. every item, none left out
+  h += `<h2>Every item</h2><div class="legend">${KEYS.filter(([k]) => all[k]).map(([k, n]) => `<span><i class="dot k-${k}"></i>${n}</span>`).join('')}</div><div class="items">` +
+    goods.map(g => { const p = parts(g), of = Math.max(g.loaded, KEYS.reduce((a, [k]) => a + p[k], 0)) || 1;
+      const bits = [`sold ${g.sold}`, g.exchanged && `damaged ${g.exchanged}`, g.offered && `offer ${g.offered}`, counted(g) ? `unsold ${g.returned}` : p.van && `in van ${p.van}`].filter(Boolean);
+      const warn = p.miss ? `<span class="bad"> · ${p.miss} missing (${rs(p.miss * g.rate)})</span>` : p.extra ? `<span class="bad"> · ${p.extra} too many counted</span>` : '';
+      return `<div class="item"><div class="l"><b>${esc(pName(g.pid))}</b><span class="n">${g.loaded} loaded</span></div>${stack(p, of)}<span class="mute">${bits.join(' · ')}</span>${warn}</div>`; }).join('') + '</div>';
+
+  // 3. the load itself
+  h += `<h2>Loaded</h2><table class="tbl"><thead><tr><th>Item</th><th>Pcs</th><th>Rate</th><th>Value</th></tr></thead><tbody>` +
+    goods.filter(g => g.loaded).map(g => { const l = t.load[g.pid] || {}; return `<tr><td>${esc(pName(g.pid))}</td><td class="n">${l.qty || 0}${l.extra ? ' + ' + l.extra : ''}</td><td class="n">${rs(g.rate)}</td><td class="n">${rs(g.loaded * g.rate)}</td></tr>`; }).join('') +
+    `</tbody><tfoot><tr><td>Total</td><td class="n">${loadedPcs}</td><td></td><td class="n">${rs(st.loadValue)}</td></tr></tfoot></table>`;
+
+  // 4. item table: one line per item, all counts side by side
+  h += `<h2>Item count</h2><div class="scroll"><table class="tbl"><thead><tr><th>Item</th><th>Load</th><th>Sold</th><th>Dmg</th>${pcs(g => g.offered) ? '<th>Offer</th>' : ''}<th>${t.closed ? 'Back' : 'Left'}</th><th>Miss</th></tr></thead><tbody>` +
+    goods.map(g => { const p = parts(g); return `<tr><td>${esc(pName(g.pid))}</td><td class="n">${g.loaded}</td><td class="n">${g.sold}</td><td class="n">${g.exchanged || '–'}</td>${pcs(x => x.offered) ? `<td class="n">${g.offered || '–'}</td>` : ''}<td class="n">${counted(g) ? g.returned : p.van ? p.van + '*' : 0}</td><td class="n ${p.miss || p.extra ? 'bad' : ''}">${p.miss || (p.extra ? '+' + p.extra : '–')}</td></tr>`; }).join('') +
+    `</tbody><tfoot><tr><td>Total</td><td class="n">${loadedPcs}</td><td class="n">${all.sold}</td><td class="n">${all.dmg}</td>${pcs(g => g.offered) ? `<td class="n">${all.off}</td>` : ''}<td class="n">${all.back + all.van}</td><td class="n ${all.miss ? 'bad' : ''}">${all.miss || '–'}</td></tr></tfoot></table></div>${t.closed ? '' : '<p class="hint">* not counted yet: what should still be in the van.</p>'}`;
+
+  // 5. money
+  h += `<h2>Money</h2><div class="sum"><div><span>Sold (${t.bills.length} bills)</span><span>${rs(st.soldBilled)}</span></div>${st.discount ? `<div><span>Discounts (old bills)</span><span>${rs(-st.discount)}</span></div>` : ''}<div><span>Left unpaid (new dues)</span><span>${rs(-st.newDues)}</span></div><div><span>Old dues collected</span><span>${rs(st.duesCollected)}</span></div><div class="key"><span>Total collected</span><span>${rs(st.expected)}</span></div></div>
+  <div class="sum"><div><span>Cash on bills</span><span>${rs(st.expectedCash)}</span></div>${t.closed ? `<div><span>Cash handed in</span><span class="${st.cashDiff < 0 ? 'bad' : ''}">${rs(st.cashIn)}</span></div>` : ''}<div><span>GPay on bills</span><span>${rs(st.expectedGpay)}</span></div>${t.closed ? `<div><span>GPay received</span><span class="${st.gpayDiff < 0 ? 'bad' : ''}">${rs(st.gpayIn)}</span></div>` : ''}</div>`;
+  const payTotal = st.expectedCash + st.expectedGpay + st.newDues;
+  if (payTotal) h += `<div class="stack" role="img" aria-label="Cash ${rs(st.expectedCash)}, GPay ${rs(st.expectedGpay)}, unpaid ${rs(st.newDues)}"><i class="k-sold" style="width:${st.expectedCash / payTotal * 100}%"></i><i class="k-back" style="width:${st.expectedGpay / payTotal * 100}%"></i><i class="k-miss" style="width:${st.newDues / payTotal * 100}%"></i></div><div class="legend"><span><i class="dot k-sold"></i>Cash</span><span><i class="dot k-back"></i>GPay</span><span><i class="dot k-miss"></i>Unpaid</span></div>`;
+
+  // 6. every bill
+  const short = ls => ls.map(l => pName(l.pid) + ' ' + l.qty).join(', ');
+  h += `<h2>Bills (${t.bills.length})</h2><p class="hint">Tap a bill to see the receipt.</p><div class="list">` + (t.bills.map(b => { const r = b.result;
+    const pay = [r.cash && 'cash ' + rs(r.cash), r.gpay && 'GPay ' + rs(r.gpay), r.duesChange > 0 && 'unpaid ' + rs(r.duesChange)].filter(Boolean).join(' · ') || (r.total ? 'not paid' : 'nothing to pay');
+    return `<button type="button" class="row" data-bill="${b.no}"><span class="grow"><b>${esc(shop(b.shopId)?.name)}</b><span class="mute">${b.no} · ${b.time || ''} · ${esc(shop(b.shopId)?.area || '')}</span>${b.lines.length ? `<span class="mute">${esc(short(b.lines))}</span>` : ''}${b.damaged.length ? `<span class="mute">Damaged: ${esc(short(b.damaged))}</span>` : ''}${b.offer?.length ? `<span class="mute">Offer: ${esc(short(b.offer))}</span>` : ''}<span class="mute">${pay}</span></span><span class="n">${rs(r.total)}</span></button>`; }).join('') || '<p class="mute empty">No bills.</p>') + '</div>';
+
+  // 7. damaged, offer, unsold and dues by item: all of them, not only the top few
+  const bars = (obj, f, lab, max = Infinity, cls = '') => { const e = Object.entries(obj).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]), m = Math.max(1, ...e.map(x => x[1]));
+    return e.slice(0, max).map(([k, v]) => `<div><span>${esc(lab(k))}</span><i class="${cls}" style="width:${v / m * 100}%"></i><span>${f(v, k)}</span></div>`).join('') || '<p class="mute">None.</p>'; };
   const qty = {}, dmg = {}; for (const b of t.bills) for (const l of b.damaged) { qty[l.pid] = (qty[l.pid] || 0) + l.qty; dmg[l.pid] = (dmg[l.pid] || 0) + l.qty * l.rate; }
-  const ret = Object.fromEntries(Object.entries(t.returned).map(([pid, q]) => [pid, q * rateFor(t, pid)]));
-  h += `<h2>Damaged / expired exchanged</h2><div class="bars">${bars(dmg, (v, k) => rs(v) + ' · ' + qty[k] + ' pcs', pName)}</div>`;
+  h += `<h2>Damaged / expired exchanged</h2><p class="mute">${pcs(g => g.damagedIn)} pcs · ${rs(st.exchangeValue + st.damageCredit)} · fresh pieces given from the van, no money</p><div class="bars">${bars(dmg, (v, k) => rs(v) + ' · ' + qty[k] + ' pcs', pName, Infinity, 'k-dmg')}</div>`;
   const oq = {}, ov = {}; for (const b of t.bills) for (const l of b.offer || []) { oq[l.pid] = (oq[l.pid] || 0) + l.qty; ov[l.pid] = (ov[l.pid] || 0) + l.qty * l.rate; }
-  h += `<h2>Offer given (free pieces)</h2><div class="bars">${bars(ov, (v, k) => rs(v) + ' · ' + oq[k] + ' pcs', pName)}</div>`;
-  h += `<h2>Unsold back to bakery</h2><div class="bars">${bars(ret, (v, k) => rs(v) + ' · ' + t.returned[k] + ' pcs', pName)}</div>`;
-  h += `<h2>Shops that owe most</h2><div class="bars">${bars(Object.fromEntries(liveShops().map(s => [s.id, dues(s.id)])), rs, k => shop(k).name)}</div>`;
+  if (Object.keys(oq).length) h += `<h2>Offer given (free pieces)</h2><div class="bars">${bars(ov, (v, k) => rs(v) + ' · ' + oq[k] + ' pcs', pName, Infinity, 'k-off')}</div>`;
+  if (Object.keys(t.returned).length) { const ret = Object.fromEntries(Object.entries(t.returned).map(([pid, q]) => [pid, q * rateFor(t, pid)]));
+    const none = goods.filter(g => counted(g) && !g.returned).map(g => pName(g.pid));
+    h += `<h2>Unsold back to bakery</h2><p class="mute">${pcs(g => g.returned)} pcs · ${rs(st.returnValue)}</p><div class="bars">${bars(ret, (v, k) => rs(v) + ' · ' + t.returned[k] + ' pcs', pName, Infinity, 'k-back')}</div>${none.length ? `<p class="hint">None back: ${esc(none.join(', '))}</p>` : ''}`; }
+  h += `<h2>Shops that owe most</h2><div class="bars">${bars(Object.fromEntries(liveShops().map(s => [s.id, dues(s.id)])), rs, k => shop(k).name, 10)}</div>`;
   return h;
 }
 

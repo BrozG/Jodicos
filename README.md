@@ -3,7 +3,7 @@
 Billing and end-of-day settlement for Jodicos Bakery's delivery van, Upper Syari, Gangtok.
 One van for now, made for phones. Starts empty: add products in **Setup** and shops in **Shops**.
 
-The day is three steps on the **Today** screen: **Load van** → **Make a bill** at each shop (pick shop, tap + for goods, damaged exchange, offer (free pieces), cash/GPay) → **Close day** (count unsold goods and money). **Report** shows each day; **Setup** has products, backup and the math checks.
+The day is three steps on the **Today** screen: **Load van** → **Make a bill** at each shop (pick shop, tap + for goods, damaged exchange, offer (free pieces), cash/GPay) → **Close day** (count unsold goods and money). **Report** shows each day in full: where every loaded piece went (sold, damaged swap, offer, unsold back, missing) as a bar per item, the load list with rates, an item count table, money by cash/GPay/unpaid, every bill with its items, and damaged and unsold lists for all items; **Setup** has products, backup and the math checks.
 
 ## Files
 
