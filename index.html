@@ -456,7 +456,19 @@ function reportScreen() {
   return h;
 }
 
+// Setup (rates, backup, delete all) is locked with a PIN. Only its SHA-256 is in the code. It locks again when you leave Setup.
+const SETUP_PIN_HASH = '4a0baf5bc7908d11a9c1ecfe07589ff23deb7a086070bcc38fb9d7d3b760eb92';
+async function pinOk(pin) {
+  try { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('jodicos-setup:' + pin)); return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('') === SETUP_PIN_HASH; } catch { return false; }
+}
+async function unlockSetup() {
+  const el = document.getElementById('setuppin'), err = document.getElementById('pinerr');
+  if (await pinOk(el.value.trim())) { ui.setupOk = true; render(); return; }
+  err.textContent = 'Wrong PIN.'; el.value = ''; el.focus();
+}
 function setupScreen() {
+  if (!ui.setupOk) return `<h1>Setup</h1><p class="mute">Setup is locked. Enter the PIN to change rates, products, backups or data.</p>
+  <form id="pinform"><label for="setuppin">PIN<input id="setuppin" type="password" inputmode="numeric" autocomplete="off" maxlength="12"></label><p class="err" id="pinerr"></p><button type="submit" class="main wide">Unlock</button></form>`;
   const v = van();
   let h = `<h1>Setup</h1><h2>Van</h2><div class="two"><label for="van-vehicle">Vehicle number<input id="van-vehicle" data-vank="vehicle" value="${esc(v.vehicle)}"></label><label for="van-driver">Driver<input id="van-driver" data-vank="driver" value="${esc(v.driver)}"></label></div><label for="van-supplier">Supplier<input id="van-supplier" data-vank="supplier" value="${esc(v.supplier)}"></label>
   <h2>Products and rates</h2><p class="hint">A new rate is used from the next load. Old bills keep their rate.</p><div class="list">` +
@@ -504,7 +516,8 @@ function light() {   // update totals without re-drawing inputs being typed in
 function checkDay() { if (localDay() !== today) { today = localDay(); ui.day = today; render(); } }   // the open van day and its load stay as they are
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDay(); });
 setInterval(checkDay, 60000);
-window.addEventListener('hashchange', () => { ui.armed = null; ui.bkmsg = ''; if (route() !== 'shops') ui.shop = null; render(); window.scrollTo(0, 0); });
+document.addEventListener('submit', e => { if (e.target.id === 'pinform') { e.preventDefault(); unlockSetup(); } });
+window.addEventListener('hashchange', () => { if (route() !== 'setup') ui.setupOk = false; ui.armed = null; ui.bkmsg = ''; if (route() !== 'shops') ui.shop = null; render(); window.scrollTo(0, 0); });
 
 function getK(k) { const [a, pid] = k.split(':'), t = trip();
   if (a === 'load') { const l = t.load[pid] || {}; return (t.bills.length ? l.extra : l.qty) || 0; }
